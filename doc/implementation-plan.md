@@ -65,13 +65,13 @@
 
 ## 2. Этапы реализации
 
-### Этап 0 — Инициализация проекта (0.5–1 день)
+### Этап 0 — Инициализация проекта (0.5–1 день) ✅
 
-- [ ] Инициализировать git-структуру, `.gitignore`, `.editorconfig`, `prettier`, `eslint`, `tsconfig.base.json`.
-- [ ] Настроить npm workspaces (`apps/api`, `apps/web`).
-- [ ] `.env.example` с переменными: `DATABASE_URL`, `REDIS_URL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `LLM_*` (timeout, retries).
-- [ ] `docker-compose.dev.yml`: сервисы `postgres:16` и `redis:7` с volume'ами и healthcheck'ами.
-- [ ] Базовый `README.md` с командами запуска.
+- [x] Инициализировать git-структуру, `.gitignore`, `.editorconfig`, `prettier`, `eslint`, `tsconfig.base.json`.
+- [x] Настроить npm workspaces (`apps/api`, `apps/web`).
+- [x] `.env.example` с переменными: `DATABASE_URL`, `REDIS_URL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `LLM_*` (timeout, retries).
+- [x] `docker-compose.dev.yml`: сервисы `postgres:16` и `redis:7` с volume'ами и healthcheck'ами.
+- [x] Базовый `README.md` с командами запуска.
 
 ### Этап 1 — База данных и схема (1–1.5 дня)
 

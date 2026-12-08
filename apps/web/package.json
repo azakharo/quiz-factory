@@ -1,0 +1,14 @@
+{
+  "name": "@quiz-factory/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"Web dev server — будет подключён на Этапе 9\" && exit 0",
+    "build": "echo \"Web build — будет подключён на Этапе 9\" && exit 0",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "5.7.3"
+  }
+}

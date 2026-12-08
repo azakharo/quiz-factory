@@ -1,0 +1,46 @@
+# Локальная разработка: только инфраструктурные сервисы.
+# Backend (apps/api) и Frontend (apps/web) запускаются нативно на хосте
+# для максимальной скорости HMR. См. README.md.
+#
+# Запуск:  docker compose -f docker-compose.dev.yml up -d
+# Остановка: docker compose -f docker-compose.dev.yml down
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: quiz_factory_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: quiz
+      POSTGRES_PASSWORD: quiz
+      POSTGRES_DB: quiz_factory
+    ports:
+      - '5432:5432'
+    volumes:
+      - quiz_factory_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U quiz -d quiz_factory']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: quiz_factory_redis
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - quiz_factory_redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  quiz_factory_pgdata:
+  quiz_factory_redisdata:

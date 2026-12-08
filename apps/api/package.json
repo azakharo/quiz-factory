@@ -1,0 +1,15 @@
+{
+  "name": "@quiz-factory/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"API dev server — будет подключён на Этапе 2\" && exit 0",
+    "build": "echo \"API build — будет подключён на Этапе 2\" && exit 0",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.6",
+    "typescript": "5.7.3"
+  }
+}
