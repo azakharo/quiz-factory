@@ -1,0 +1,308 @@
+# План реализации «Фабрики опросников» (Quiz Factory)
+
+> Источники требований: [PRD.md](./spec/PRD.md), [ADR.md](./spec/ADR.md).
+> План описывает последовательность работ по созданию проекта с нуля (greenfield) до состояния, удовлетворяющего критериям приемки PRD §6.
+
+---
+
+## 0. Результат и границы
+
+**Что входит в объём реализации:**
+
+- Backend API (Fastify + TypeScript) с фоновыми воркерами (BullMQ) и LLM-генерацией через OpenRouter.
+- Frontend SPA (React + Vite + Tailwind) — Студия редактора и Плеер игрока.
+- База данных PostgreSQL (Drizzle ORM) + Redis для очередей.
+- Discovery-сервис (Reddit + Wikipedia/Wikimedia) с персистентным кэшем и seed-данными.
+- Асинхронный пайплайн генерации 5 опросников с гранулярным ретраем.
+- Data Lineage, защита правок `is_verified`, двойной контур адаптации.
+- Локальная гибридная разработка (Docker для БД/Redis, нативный запуск API/Web) и продакшен-конфигурация (4 сервиса в `docker-compose.yml`).
+
+**Что НЕ входит (явно):**
+
+- Реальная публикация опросников во внешние системы (PRD §4.5 — состояние `ready` достаточно).
+- OAuth-приложение Reddit (используется публичный JSON).
+- Авторизация/аутентификация пользователей (роли `editor`/`player` — логические, без ролевой модели доступа).
+
+---
+
+## 1. Структура репозитория
+
+```
+02-quiz-factory/
+├─ doc/                    # спецификации и этот план
+├─ apps/
+│  ├─ api/                 # Backend (Fastify + Drizzle + BullMQ workers)
+│  │  ├─ src/
+│  │  │  ├─ config/        # env, константы, очереди
+│  │  │  ├─ db/            # drizzle schema, миграции, seed
+│  │  │  ├─ modules/       # domain-модули (см. §3)
+│  │  │  ├─ jobs/          # BullMQ-воркеры и подэтапы генерации
+│  │  │  ├─ llm/           # OpenRouter-клиент, промпт-билдеры, JSON-schema
+│  │  │  ├─ plugins/       # fastify plugins (cors, error-handler, schema)
+│  │  │  └─ server.ts
+│  │  ├─ drizzle.config.ts
+│  │  └─ package.json
+│  └─ web/                 # Frontend (Vite + React + Tailwind)
+│     ├─ src/
+│     │  ├─ api/           # типизированный API-клиент (boundary Date↔string)
+│     │  ├─ components/    # переиспользуемые UI (PascalCase, React.FC, named export)
+│     │  ├─ features/
+│     │  │  ├─ studio/     # Студия редактора
+│     │  │  └─ player/     # Плеер игрока
+│     │  ├─ hooks/         # TanStack Query хуки
+│     │  ├─ pages/
+│     │  ├─ types/
+│     │  └─ main.tsx
+│     └─ package.json
+├─ packages/               # (опционально) shared-типы API contract
+├─ docker-compose.dev.yml  # postgres + redis для локальной разработки
+├─ docker-compose.yml      # продакшен: postgres, redis, api, web
+├─ .env.example
+└─ package.json            # workspaces (npm)
+```
+
+---
+
+## 2. Этапы реализации
+
+### Этап 0 — Инициализация проекта (0.5–1 день)
+
+- [ ] Инициализировать git-структуру, `.gitignore`, `.editorconfig`, `prettier`, `eslint`, `tsconfig.base.json`.
+- [ ] Настроить npm workspaces (`apps/api`, `apps/web`).
+- [ ] `.env.example` с переменными: `DATABASE_URL`, `REDIS_URL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `LLM_*` (timeout, retries).
+- [ ] `docker-compose.dev.yml`: сервисы `postgres:16` и `redis:7` с volume'ами и healthcheck'ами.
+- [ ] Базовый `README.md` с командами запуска.
+
+### Этап 1 — База данных и схема (1–1.5 дня)
+
+- [ ] Настроить Drizzle ORM (`drizzle.config.ts`, типы PostgreSQL).
+- [ ] Описать схему (соответствие ADR §4):
+
+| Таблица               | Назначение               | Ключевые поля                                                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `topics`              | трендовые темы           | `id`, `title`, `subreddit`, `upvotes`, `comments`, `post_url`, `hours_ago`, `trend_score`, `image_url`, `discovered_at`                                                                                                                                                             |
+| `source_materials`    | атомарные блоки фактуры  | `id`, `topic_id`, `kind` (text/image), `content`, `source_url`, `image_url`, `license`                                                                                                                                                                                              |
+| `quizzes`             | опросники                | `id`, `topic_id`, `format` (`fact_quiz`/`visual_guess`/`true_false`/`deep_lore`/`archetype_test`), `mechanic` (`single_choice`/`media_guess`/`personality_match`), `status` (`generating`/`error`/`draft`/`in_review`/`ready`), `generation_stage`, `failed_stage`, `error_message` |
+| `questions`           | вопросы                  | `id`, `quiz_id`, `text`, `options` (JSONB), `correct_option`, `archetype_weights` (JSONB), `difficulty`, `media_url`, `source_material_id`, `source_quote`, `is_verified`                                                                                                           |
+| `quiz_attempts`       | прохождения              | `id`, `quiz_id`, `answers` (JSONB), `score`, `difficulty_trace` (JSONB), `result`, `created_at`                                                                                                                                                                                     |
+| `adaptation_profiles` | профиль адаптации        | `id`, `name`, `preferred_difficulty`, `max_question_length`, `tone_style`, `custom_instruction`, `is_active`                                                                                                                                                                        |
+| `adaptation_logs`     | журнал изменений профиля | `id`, `profile_id`, `changed_field`, `old_value`, `new_value`, `reason`, `created_at`                                                                                                                                                                                               |
+
+- [ ] Сгенерировать первую миграцию.
+- [ ] Реализовать seed-скрипт: при пустой `topics` — 3–4 реальные темы с метриками и картинками (ADR §3.1).
+
+### Этап 2 — Backend: каркас Fastify (0.5–1 день)
+
+- [ ] Запустить Fastify-сервер, плагины: `cors`, `helmet` (опц.), единый error-handler, валидация схем через JSON Schema.
+- [ ] Слой конфигурации (env, типы).
+- [ ] Подключение Drizzle + пул соединений.
+- [ ] Подключение Redis-клиента (ioredis) для BullMQ.
+- [ ] Структура модулей: `topics`, `source_materials`, `quizzes`, `questions`, `attempts`, `adaptation`.
+- [ ] Базовый healthcheck-эндпоинт `/health`.
+
+### Этап 3 — Discovery Service (1.5–2 дня)
+
+- [ ] Reddit-клиент: топ-посты за 24ч из `r/movies`, `r/gaming`, `r/television`, `r/technology` (публичный JSON, без OAuth).
+- [ ] Wikipedia REST API: поиск статьи по ключевой сущности из тренда, извлечение структурированных абзацев.
+- [ ] Wikimedia Commons API: поиск лицензионных изображений/постеров.
+- [ ] Расчёт Trend Score по формуле ADR §3.1:
+      `Score = min(100, round((Upvotes*0.6 + Comments*1.5) / max(1, HoursSincePost) * k))`.
+- [ ] Персистентный кэш в PostgreSQL: сохранение исходных метрик и постов; работа из кэша при сетевых сбоях Reddit/Wikipedia.
+- [ ] Эндпоинты:
+  - `POST /topics/refresh` — обновить список тем.
+  - `GET /topics` — список с метриками популярности.
+  - `GET /topics/:id` — детально + обоснование популярности.
+  - `GET /topics/:id/materials` — собранные материалы.
+- [ ] Тесты: мок-Reddit/Wikipedia, проверка формулы и кэш-фоллбэка.
+
+### Этап 4 — LLM-уровень (OpenRouter) (1–1.5 дня)
+
+- [ ] Клиент OpenRouter с поддержкой Structured Outputs / JSON Schema.
+- [ ] Конфигурация модели (`OPENROUTER_MODEL`, timeout, retries).
+- [ ] Промпт-билдеры для 5 форматов:
+  1. `fact_quiz` — викторина на факты.
+  2. `visual_guess` — медиа-угадайка (использует изображение из Wikimedia).
+  3. `true_false` — правда/миф.
+  4. `deep_lore` — глубокие детали.
+  5. `archetype_test` — личностный тест с весами архетипов.
+- [ ] Передача в промпт блоков `source_materials` с их `id`; требование от LLM вернуть `sourceMaterialId` и `sourceQuote` на каждый вопрос.
+- [ ] Валидация ответа LLM по JSON Schema (типы, наличие sourceId, число вопросов, непустые опции).
+- [ ] Поддержка инъекции `is_verified`-вопросов в промпт как «уже существующие (не дублировать)» для перегенерации.
+
+### Этап 5 — BullMQ-пайплайн генерации (1.5–2 дня)
+
+- [ ] Очередь `quiz-generation-queue` и 5 типов джоб по форматам.
+- [ ] Эндпоинт `POST /topics/:id/quizzes` — создаёт 5 записей `quizzes` (`status=generating`) и ставит 5 независимых джоб.
+- [ ] Воркер проходит подэтапы: `fetching_context` → `llm_generating` → `validating_media` → `saving`, пишет `generation_stage` в БД.
+- [ ] На каждом подэтапе:
+  - `fetching_context` — выборка `source_materials` по теме + существующих `is_verified`-вопросов.
+  - `llm_generating` — вызов OpenRouter через модуль Этапа 4.
+  - `validating_media` — проверка доступности URL изображений, fallback при 404.
+  - `saving` — атомарная запись вопросов с привязкой `source_material_id` и `source_quote`.
+- [ ] Обработка ошибок: статус `error`, сохранение `error_message` и `failed_stage`; остальные 4 джоба не падают.
+- [ ] Эндпоинт `POST /quizzes/:id/retry` — перезапуск конкретной джобы с того подэтапа, где произошёл сбой (без потери `is_verified`-вопросов).
+- [ ] Эндпоинт поллинга статуса: `GET /topics/:id/quizzes` — 5 опросников с `status`, `generation_stage`, `failed_stage`, `error_message`.
+- [ ] Интеграционный тест: симуляция падения одного подэтапа + успешный retry.
+
+### Этап 6 — Редактирование и жизненный цикл (1 день)
+
+- [ ] Эндпоинты CRUD вопросов:
+  - `PATCH /questions/:id` — текст, опции, правильный ответ, объяснение, медиа. Любое изменение ставит `is_verified=true` (ADR §3.3, PRD §4.5 «Защита проверенных фактов»).
+  - `POST /questions/:id/verify` — явное подтверждение → `is_verified=true`.
+- [ ] Эндпоинты управления статусом опросника: `PATCH /quizzes/:id/status` (`draft` → `in_review` → `ready`).
+- [ ] Эндпоинт перегенерации: `POST /quizzes/:id/regenerate` — генерирует только недостающие вопросы, исключая `is_verified`.
+- [ ] Гарантия: правки редактора немедленно применяются для следующих прохождений (нет кэширования плеера на уровне вопросов).
+
+### Этап 7 — Плеер игрока и адаптация (Runtime) (1.5–2 дня)
+
+- [ ] Эндпоинт `POST /quizzes/:id/attempts` — начало прохождения, возвращает упорядоченный пул вопросов с `difficulty`.
+- [ ] Эндпоинт `POST /attempts/:id/answer` — приём ответа, обновление `streak`, выбор сложности следующего вопроса (ADR §3.4):
+  - `streak >= 2` → следующий вопрос повышенной сложности.
+  - ошибка → понижение.
+- [ ] Расчёт результата по механике:
+  - `single_choice` / `media_guess` — сумма баллов за правильные ответы.
+  - `personality_match` — сумма весов архетипов → итоговый архетип.
+- [ ] Сохранение `quiz_attempts.answers`, `score`, `difficulty_trace`, `result`.
+- [ ] Эндпоинт `GET /attempts/:id` — детальный результат с траекторией сложности.
+- [ ] Тесты: проверка логики streak и итогового результата для всех 3 механик.
+
+### Этап 8 — Адаптация редактора (System Profile) (1 день)
+
+- [ ] CRUD `adaptation_profiles`: `GET /adaptation`, `PATCH /adaptation` (только одна активная запись).
+- [ ] При `PATCH` — запись события в `adaptation_logs` (`changed_field`, `old_value`, `new_value`, `reason`).
+- [ ] Инъекция активного профиля в системный промпт всех последующих генераций (Этап 4).
+- [ ] Автоматический вывод параметров из правок редактора (эвристика: редактор сокращает длинные вопросы → снижение `max_question_length`) → событие в `adaptation_logs` с `reason="auto"`.
+- [ ] Эндпоинт `GET /adaptation/logs` — журнал изменений для отображения «как это повлияло на систему» (PRD §4.6).
+
+### Этап 9 — Frontend: каркас (0.5–1 день)
+
+- [ ] Vite + React + TypeScript, Tailwind, Lucide Icons.
+- [ ] Настроить TanStack Query (клиент, devtools, defaults: staleTime/refetch для поллинга).
+- [ ] Типизированный API-клиент в `src/api/`: конвертация `Date ↔ string` только на границе API (правило react_rules.md).
+- [ ] Роутинг (React Router): `/studio/*` (Студия) и `/play/*` (Плеер) — чёткое визуальное разделение (PRD §5).
+- [ ] Базовый layout, адаптивная сетка (desktop/mobile).
+
+### Этап 10 — Frontend: Студия редактора (2–2.5 дня)
+
+- [ ] **Страница тем** (`/studio/topics`):
+  - Список тем с карточками (заголовок, subreddit, trend_score, метрики, время, изображение).
+  - Кнопка «Обновить темы» (optimistic update через TanStack Query).
+  - Объяснение популярности (метрики, источник, время).
+  - Скелетоны при загрузке, пустое состояние.
+- [ ] **Страница темы** (`/studio/topics/:id`):
+  - Список `source_materials`: текстовые фрагменты, изображения, ссылки на первоисточники.
+  - Кнопка «Создать 5 опросников».
+- [ ] **Страница опросников темы** (`/studio/topics/:id/quizzes`):
+  - 5 карточек опросников с прогресс-баром по подэтапам (`fetching_context`/`llm_generating`/`validating_media`/`saving`).
+  - Поллинг статусов через TanStack Query.
+  - Состояние ошибки: сообщение + `failed_stage` + кнопка «Повторить».
+- [ ] **Страница редактирования опросника** (`/studio/quizzes/:id`):
+  - Список вопросов; каждый — с источником, цитатой (`source_quote`), ссылкой на первоисточник, медиа.
+  - Inline-редактирование текста, опций, правильного ответа, объяснения, изображения.
+  - Кнопка «Подтвердить» (→ `is_verified`).
+  - Управление статусом опросника (`draft`/`in_review`/`ready`).
+  - Кнопка перегенерации (с защитой `is_verified`).
+- [ ] **Панель адаптации** (`/studio/adaptation`):
+  - Текущие параметры профиля (редактируемая форма).
+  - Журнал изменений с человекочитаемым объяснением влияния.
+
+### Этап 11 — Frontend: Плеер игрока (1.5–2 дня)
+
+- [ ] **Список опросников** (`/play`): только `ready`-опросники.
+- [ ] **Прохождение** (`/play/quizzes/:id`):
+  - Рендер 3 механик: `single_choice`, `media_guess` (изображение + опции), `personality_match` (вопросы без «неправильных» ответов).
+  - Адаптивная сложность: индикатор текущей сложности, переход по `streak`-логике (бэкенд Этапа 7).
+  - Мгновенная обратная связь (правильно/неправильно + объяснение из `source_quote`).
+- [ ] **Результат** (`/play/attempts/:id`):
+  - Для `single_choice`/`media_guess` — набранные очки, % правильных, траектория сложности.
+  - Для `personality_match` — итоговый архетип + веса.
+- [ ] Состояния: загрузка, ошибка, пустое (нет готовых опросников).
+- [ ] Адаптивная верстка (mobile-first проверки).
+
+### Этап 12 — Интеграция и приёмка (1–1.5 дня)
+
+- [ ] Сквозное прохождение 6 критериев приёмки PRD §6:
+  1. Выбрать тему → запустить 5 опросников.
+  2. Убедиться: 5 разных форматов, ≥2 механики, текст+картинки.
+  3. Проверить source_url + source_quote у вопросов.
+  4. Пройти опросник от начала до конца → результат.
+  5. Отредактировать вопрос → перепройти → правка применилась.
+  6. Изменить параметры адаптации → показать влияние на генерацию/прохождение.
+- [ ] Проверка устойчивости: симуляция сбоя одного подэтапа + retry.
+- [ ] Проверка адаптивности: desktop + mobile viewport.
+
+### Этап 13 — Продакшен-конфигурация (1 день)
+
+- [ ] `Dockerfile` для `api` (мультистейдж Node.js).
+- [ ] `Dockerfile` для `web` (мультистейдж Vite → Nginx, раздача статики + проксирование `/api`).
+- [ ] `docker-compose.yml`: 4 сервиса (`postgres`, `redis`, `api`, `web`) с networks, depends_on, healthcheck'ами.
+- [ ] Переменные окружения для продакшена, секреты.
+- [ ] README с инструкциями: локальная разработка (`docker-compose.dev.yml` + нативный запуск) и продакшен-деплой на VPS.
+
+---
+
+## 3. Модульная карта backend
+
+| Модуль               | Ответственность                                               | Ключевые эндпоинты                                                                                                 |
+| -------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `modules/topics`     | Discovery, расчёт trend_score, кэш                            | `GET/POST /topics`, `GET /topics/:id/materials`                                                                    |
+| `modules/quizzes`    | CRUD опросников, статусы, запуск генерации, retry, regenerate | `POST /topics/:id/quizzes`, `POST /quizzes/:id/retry`, `POST /quizzes/:id/regenerate`, `PATCH /quizzes/:id/status` |
+| `modules/questions`  | CRUD вопросов, верификация                                    | `PATCH /questions/:id`, `POST /questions/:id/verify`                                                               |
+| `modules/attempts`   | Прохождения, streak-логика, результат                         | `POST /quizzes/:id/attempts`, `POST /attempts/:id/answer`, `GET /attempts/:id`                                     |
+| `modules/adaptation` | Профиль + логи                                                | `GET/PATCH /adaptation`, `GET /adaptation/logs`                                                                    |
+| `jobs/generation`    | BullMQ-воркеры 5 форматов, 4 подэтапа                         | (внутренний)                                                                                                       |
+| `llm`                | OpenRouter-клиент, промпт-билдеры, JSON Schema                | (внутренний)                                                                                                       |
+
+---
+
+## 4. Карта фронтовых feature-областей
+
+| Feature             | Страницы                                     | Ключевые TanStack Query-хуки                                                                       |
+| ------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `studio/topics`     | список тем, детально                         | `useTopics`, `useRefreshTopics`, `useTopic`                                                        |
+| `studio/materials`  | материалы темы                               | `useSourceMaterials`                                                                               |
+| `studio/quizzes`    | список опросников (прогресс), редактирование | `useQuizzesByTopic` (polling), `useQuiz`, `useUpdateQuestion`, `useVerifyQuestion`, `useRetryQuiz` |
+| `studio/adaptation` | профиль + логи                               | `useAdaptationProfile`, `useUpdateAdaptation`, `useAdaptationLogs`                                 |
+| `player/quiz`       | список, прохождение, результат               | `usePlayableQuizzes`, `useAttempt`, `useSubmitAnswer`                                              |
+
+---
+
+## 5. Покрытие критериев приёмки (PRD §6)
+
+| Критерий                                   | Этапы реализации |
+| ------------------------------------------ | ---------------- |
+| 1. Выбор темы + запуск 5 опросников        | 3, 5, 10         |
+| 2. 5 форматов, ≥2 механики, текст+картинки | 4, 5, 10         |
+| 3. source_url + source_quote у вопросов    | 1, 4, 5, 10      |
+| 4. Прохождение + результат                 | 7, 11            |
+| 5. Редактирование → перепрохождение        | 6, 10, 11        |
+| 6. Влияние адаптации                       | 8, 10, 11        |
+
+---
+
+## 6. Риски и митигация
+
+| Риск                                      | Митигация                                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ |
+| Лимиты/сбои Reddit/Wikipedia              | Персистентный кэш в PostgreSQL + fallback (ADR §3.1)                                 |
+| Неструктурированный ответ LLM             | Structured Outputs/JSON Schema + валидация на стороне сервера (Этап 4)               |
+| Падение одного формата ломает все 5       | 5 независимых BullMQ-джоб (ADR §3.2)                                                 |
+| Потеря правок редактора при перегенерации | Флаг `is_verified`, исключение из генерации (ADR §3.3)                               |
+| Недоступность изображений Wikimedia       | Подэтап `validating_media` + fallback/пропуск (Этап 5)                               |
+| Сложность отладки асинхронного пайплайна  | Гранулярные `generation_stage`/`failed_stage`/`error_message` в БД + поллинг статуса |
+
+---
+
+## 7. Сроки (ориентировочно)
+
+| Блок                             | Этапы     | Оценка         |
+| -------------------------------- | --------- | -------------- |
+| Инициализация + БД               | 0, 1      | 1.5–2.5 дня    |
+| Backend каркас + Discovery       | 2, 3      | 2–3 дня        |
+| LLM + Пайплайн                   | 4, 5      | 2.5–3.5 дня    |
+| Редактирование + Плеер + Профиль | 6, 7, 8   | 3.5–4 дня      |
+| Frontend                         | 9, 10, 11 | 4–5.5 дня      |
+| Приёмка + Продакшен              | 12, 13    | 2–2.5 дня      |
+| **Итого**                        |           | **15–20 дней** |
+
+Оценки даны для одного разработчика; параллельные потоки (backend / frontend со 2-й недели) могут сократить срок.
