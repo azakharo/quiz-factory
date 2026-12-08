@@ -131,6 +131,6 @@ npm run db:studio
 
 ## Этапы реализации
 
-Текущий статус: **Этап 2 — Backend: каркас Fastify** завершён.
+Текущий статус: **Этап 3 — Discovery Service** завершён.
 
-Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 2.
+Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 4 (LLM-уровень / OpenRouter).

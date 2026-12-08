@@ -1,0 +1,44 @@
+/**
+ * Расчёт Trend Score (ADR §3.1).
+ *
+ *   Score = min(100, round((Upvotes*0.6 + Comments*1.5) / max(1, HoursSincePost) * k))
+ *
+ * Коэффициент `k` по умолчанию равен 1. Вынесен в общий модуль, чтобы
+ * discovery-сервис и seed-скрипт считали score по одной формуле и не
+ * расходились.
+ */
+
+/** Нормирующий множитель формулы (ADR §3.1). */
+export const DEFAULT_TREND_K = 1;
+
+/**
+ * Чистая функция расчёта популярности темы.
+ *
+ * @param upvotes      — апвоуты поста Reddit.
+ * @param comments     — число комментариев.
+ * @param hoursAgo     — сколько часов назад опубликован пост (>= 0).
+ * @param k            — нормирующий коэффициент (по умолчанию 1).
+ * @returns целочисленный score в диапазоне [0, 100].
+ */
+export function calcTrendScore(
+  upvotes: number,
+  comments: number,
+  hoursAgo: number,
+  k: number = DEFAULT_TREND_K,
+): number {
+  // max(1, hoursAgo) защищает от деления на ноль для свежих постов (ADR §3.1).
+  const denominator = Math.max(1, hoursAgo);
+  const raw = ((upvotes * 0.6 + comments * 1.5) / denominator) * k;
+  return Math.min(100, Math.max(0, Math.round(raw)));
+}
+
+/**
+ * Время с момента публикации поста в часах.
+ *
+ * Reddit отдаёт `created_utc` в секундах; для удобства расчёта hoursAgo
+ * (тема хранит целочисленные часы) используется эта утилита.
+ */
+export function hoursSince(timestampSeconds: number, nowMs: number = Date.now()): number {
+  const ageMs = nowMs - timestampSeconds * 1000;
+  return Math.max(0, Math.round(ageMs / 3_600_000));
+}

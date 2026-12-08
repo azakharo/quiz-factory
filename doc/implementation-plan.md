@@ -100,20 +100,20 @@
 - [x] Структура модулей: `topics`, `source_materials`, `quizzes`, `questions`, `attempts`, `adaptation`.
 - [x] Базовый healthcheck-эндпоинт `/health`.
 
-### Этап 3 — Discovery Service (1.5–2 дня)
+### Этап 3 — Discovery Service (1.5–2 дня) ✅
 
-- [ ] Reddit-клиент: топ-посты за 24ч из `r/movies`, `r/gaming`, `r/television`, `r/technology` (публичный JSON, без OAuth).
-- [ ] Wikipedia REST API: поиск статьи по ключевой сущности из тренда, извлечение структурированных абзацев.
-- [ ] Wikimedia Commons API: поиск лицензионных изображений/постеров.
-- [ ] Расчёт Trend Score по формуле ADR §3.1:
+- [x] Reddit-клиент: топ-посты за 24ч из `r/movies`, `r/gaming`, `r/television`, `r/technology` (публичный JSON, без OAuth).
+- [x] Wikipedia REST API: поиск статьи по ключевой сущности из тренда, извлечение структурированных абзацев.
+- [x] Wikimedia Commons API: поиск лицензионных изображений/постеров.
+- [x] Расчёт Trend Score по формуле ADR §3.1:
       `Score = min(100, round((Upvotes*0.6 + Comments*1.5) / max(1, HoursSincePost) * k))`.
-- [ ] Персистентный кэш в PostgreSQL: сохранение исходных метрик и постов; работа из кэша при сетевых сбоях Reddit/Wikipedia.
-- [ ] Эндпоинты:
+- [x] Персистентный кэш в PostgreSQL: сохранение исходных метрик и постов; работа из кэша при сетевых сбоях Reddit/Wikipedia.
+- [x] Эндпоинты:
   - `POST /topics/refresh` — обновить список тем.
   - `GET /topics` — список с метриками популярности.
   - `GET /topics/:id` — детально + обоснование популярности.
   - `GET /topics/:id/materials` — собранные материалы.
-- [ ] Тесты: мок-Reddit/Wikipedia, проверка формулы и кэш-фоллбэка.
+- [x] Тесты: мок-Reddit/Wikipedia, проверка формулы и кэш-фоллбэка.
 
 ### Этап 4 — LLM-уровень (OpenRouter) (1–1.5 дня)
 
