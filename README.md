@@ -76,6 +76,30 @@ npm run dev
 > **Примечание:** серверные точки входа (Fastify, Vite) подключаются на последующих
 > этапах реализации. На этапе инициализации workspaces содержат заглушки точек входа.
 
+### 6. База данных (Drizzle ORM)
+
+Схема описана в [`apps/api/src/db/schema.ts`](./apps/api/src/db/schema.ts) (7 таблиц
+по ADR §4). Миграции хранятся в [`apps/api/drizzle/`](./apps/api/drizzle) и
+версионируются в git.
+
+Команды работают из каталога `apps/api` (см. его `package.json`):
+
+```bash
+cd apps/api
+
+# Сгенерировать SQL-миграцию из изменений схемы
+npm run db:generate
+
+# Применить миграции к БД (нужен запущенный postgres, см. п.3)
+npm run db:migrate
+
+# Заполнить БД seed-данными (3–4 темы с материалами, только если topics пуста)
+npm run db:seed
+
+# Интерактивная Drizzle Studio для просмотра/редактирования данных
+npm run db:studio
+```
+
 ---
 
 ## Скрипты
@@ -93,10 +117,19 @@ npm run dev
 | `npm run format`       | Prettier форматирование                |
 | `npm run format:check` | Проверка форматирования Prettier       |
 
+### Команды БД (в `apps/api`)
+
+| Команда               | Описание                                           |
+| --------------------- | -------------------------------------------------- |
+| `npm run db:generate` | Сгенерировать миграцию из схемы `src/db/schema.ts` |
+| `npm run db:migrate`  | Применить миграции из `drizzle/` к БД              |
+| `npm run db:seed`     | Seed (3–4 темы + материалы), если `topics` пуста   |
+| `npm run db:studio`   | Drizzle Studio (браузерный просмотрщик данных)     |
+
 ---
 
 ## Этапы реализации
 
-Текущий статус: **Этап 0 — Инициализация проекта** завершён.
+Текущий статус: **Этап 1 — База данных и схема** завершён.
 
-Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 1.
+Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 2.

@@ -32,7 +32,8 @@ Thumbs.db
 coverage/
 
 # Drizzle
-drizzle/meta/
+# Миграции и meta/journal версионные — коммитим их для воспроизводимых
+# последующих миграций. Временных артефактов drizzle-kit не создаёт.
 
 # Misc
 .cache/

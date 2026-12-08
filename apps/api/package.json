@@ -6,10 +6,22 @@
   "scripts": {
     "dev": "echo \"API dev server — будет подключён на Этапе 2\" && exit 0",
     "build": "echo \"API build — будет подключён на Этапе 2\" && exit 0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "db:seed": "tsx src/db/seed.ts"
   },
   "devDependencies": {
     "@types/node": "22.10.6",
+    "dotenv": "18.0.10",
+    "drizzle-kit": "0.31.11",
+    "tsx": "4.23.15",
     "typescript": "5.7.3"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "postgres": "4.2.0"
   }
 }
