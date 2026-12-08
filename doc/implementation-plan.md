@@ -91,14 +91,14 @@
 - [x] Сгенерировать первую миграцию.
 - [x] Реализовать seed-скрипт: при пустой `topics` — 3–4 реальные темы с метриками и картинками (ADR §3.1).
 
-### Этап 2 — Backend: каркас Fastify (0.5–1 день)
+### Этап 2 — Backend: каркас Fastify (0.5–1 день) ✅
 
-- [ ] Запустить Fastify-сервер, плагины: `cors`, `helmet` (опц.), единый error-handler, валидация схем через JSON Schema.
-- [ ] Слой конфигурации (env, типы).
-- [ ] Подключение Drizzle + пул соединений.
-- [ ] Подключение Redis-клиента (ioredis) для BullMQ.
-- [ ] Структура модулей: `topics`, `source_materials`, `quizzes`, `questions`, `attempts`, `adaptation`.
-- [ ] Базовый healthcheck-эндпоинт `/health`.
+- [x] Запустить Fastify-сервер, плагины: `cors`, `helmet` (опц.), единый error-handler, валидация схем через JSON Schema.
+- [x] Слой конфигурации (env, типы).
+- [x] Подключение Drizzle + пул соединений.
+- [x] Подключение Redis-клиента (ioredis) для BullMQ.
+- [x] Структура модулей: `topics`, `source_materials`, `quizzes`, `questions`, `attempts`, `adaptation`.
+- [x] Базовый healthcheck-эндпоинт `/health`.
 
 ### Этап 3 — Discovery Service (1.5–2 дня)
 
