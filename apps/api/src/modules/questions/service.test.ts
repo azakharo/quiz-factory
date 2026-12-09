@@ -122,4 +122,38 @@ describe('questions service', () => {
     expect((await service.updateQuestion(QUESTION_ID, { text: 'x' })).kind).toBe('not_found');
     expect((await service.verifyQuestion(QUESTION_ID)).kind).toBe('not_found');
   });
+
+  it('правка текста уведомляет слушателя авто-адаптации (Этап 8)', async () => {
+    const repo = new FakeRepository(makeQuestion({ text: 'Очень длинный исходный вопрос' }));
+    const calls: { oldText: string; newText: string }[] = [];
+    const service = createQuestionsService(repo, {
+      onQuestionEdited: {
+        async onQuestionEdited(input) {
+          calls.push(input);
+        },
+      },
+    });
+
+    await service.updateQuestion(QUESTION_ID, { text: 'Короткий вопрос' });
+
+    expect(calls).toEqual([
+      { oldText: 'Очень длинный исходный вопрос', newText: 'Короткий вопрос' },
+    ]);
+  });
+
+  it('правка без изменения текста не вызывает слушателя', async () => {
+    const repo = new FakeRepository(makeQuestion({ text: 'Текст' }));
+    let called = 0;
+    const service = createQuestionsService(repo, {
+      onQuestionEdited: {
+        async onQuestionEdited() {
+          called++;
+        },
+      },
+    });
+
+    await service.updateQuestion(QUESTION_ID, { explanation: 'Новое объяснение' });
+
+    expect(called).toBe(0);
+  });
 });

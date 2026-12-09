@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type {
+  AdaptationProfileSlot,
   ExistingVerifiedQuestion,
   LlmClient,
   LlmQuestion,
@@ -88,6 +89,7 @@ class FakeRepository implements GenerationRepository {
   throwOnMediaUpdate = false;
   readonly mediaUpdates: { id: string; mediaUrl: string | null }[] = [];
   verified: ExistingVerifiedQuestion[] = [];
+  adaptationProfile: AdaptationProfileSlot | null = null;
 
   async getTopic(topicId: string): Promise<TopicRef | null> {
     return topicId === TOPIC_ID ? { id: TOPIC_ID, title: 'Dune' } : null;
@@ -99,6 +101,10 @@ class FakeRepository implements GenerationRepository {
 
   async listVerifiedQuestions(): Promise<ExistingVerifiedQuestion[]> {
     return this.verified;
+  }
+
+  async getActiveAdaptationProfile(): Promise<AdaptationProfileSlot | null> {
+    return this.adaptationProfile;
   }
 
   async setStage(_quizId: string, stage: GenerationStage): Promise<void> {
@@ -132,12 +138,18 @@ class FakeRepository implements GenerationRepository {
   }
 }
 
-function createLlmSpy(): { client: LlmClient; calls: number; lastUser: string } {
-  const state = { calls: 0, lastUser: '' };
+function createLlmSpy(): {
+  client: LlmClient;
+  calls: number;
+  lastUser: string;
+  lastSystem: string;
+} {
+  const state = { calls: 0, lastUser: '', lastSystem: '' };
   const client: LlmClient = {
     async generate(req) {
       state.calls++;
       state.lastUser = req.user;
+      state.lastSystem = req.system;
       return {
         response: { format: req.format, questions: generatedQuestions },
         warnings: [],
@@ -151,6 +163,9 @@ function createLlmSpy(): { client: LlmClient; calls: number; lastUser: string } 
     },
     get lastUser() {
       return state.lastUser;
+    },
+    get lastSystem() {
+      return state.lastSystem;
     },
   };
 }
@@ -291,5 +306,23 @@ describe('runGenerationPipeline', () => {
     // DEFAULT_QUESTIONS_COUNT = 5, два вопроса уже подтверждены → запрос на 3.
     expect(llm.lastUser).toContain('Сгенерируй 3 вопросов');
     expect(llm.lastUser).toContain('Проверенный вопрос 1');
+  });
+
+  it('инъецирует активный профиль адаптации в системный промпт (Этап 8)', async () => {
+    const repo = new FakeRepository();
+    repo.adaptationProfile = {
+      preferredDifficulty: 'hard',
+      maxQuestionLength: 90,
+      toneStyle: 'formal',
+      customInstruction: 'Без сленга',
+    };
+    const llm = createLlmSpy();
+
+    await runGenerationPipeline({ repo, llm: llm.client, mediaValidator: availableMedia }, job);
+
+    expect(llm.lastSystem).toContain('hard');
+    expect(llm.lastSystem).toContain('90');
+    expect(llm.lastSystem).toContain('formal');
+    expect(llm.lastSystem).toContain('Без сленга');
   });
 });

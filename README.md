@@ -137,6 +137,6 @@ npm run db:studio
 
 ## Этапы реализации
 
-Текущий статус: **Этап 7 — Плеер игрока и адаптация (Runtime)** завершён.
+Текущий статус: **Этап 8 — Адаптация редактора (System Profile)** завершён.
 
-Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 8 (Адаптация редактора / System Profile).
+Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 9 (Frontend: каркас).

@@ -10,10 +10,12 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import {
   FORMAT_TO_MECHANIC,
+  type AdaptationProfileSlot,
   type ExistingVerifiedQuestion,
   type SourceMaterialSlot,
 } from '../../llm/index.js';
 import {
+  adaptationProfiles,
   questions,
   quizzes,
   sourceMaterials,
@@ -65,6 +67,20 @@ export const drizzleGenerationRepository: GenerationRepository = {
       archetypeWeights: q.archetypeWeights,
       difficulty: q.difficulty,
     }));
+  },
+
+  async getActiveAdaptationProfile(): Promise<AdaptationProfileSlot | null> {
+    const rows = await db
+      .select({
+        preferredDifficulty: adaptationProfiles.preferredDifficulty,
+        maxQuestionLength: adaptationProfiles.maxQuestionLength,
+        toneStyle: adaptationProfiles.toneStyle,
+        customInstruction: adaptationProfiles.customInstruction,
+      })
+      .from(adaptationProfiles)
+      .where(eq(adaptationProfiles.isActive, true))
+      .limit(1);
+    return rows[0] ?? null;
   },
 
   async setStage(quizId: string, stage: GenerationStage): Promise<void> {

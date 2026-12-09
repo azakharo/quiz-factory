@@ -154,11 +154,16 @@ async function generateAndPersist(
     return 0;
   }
 
+  // Активный профиль адаптации редактора инъецируется в системный промпт
+  // (Этап 8, ADR §3.4). Если профиля нет — генерация идёт с дефолтами.
+  const adaptationProfile = await deps.repo.getActiveAdaptationProfile();
+
   const prompt = buildPrompt({
     format: job.format,
     topicTitle: context.topicTitle,
     sourceMaterials: context.materials,
     existingVerified: verified,
+    adaptationProfile,
     questionsCount,
   });
 

@@ -4,6 +4,8 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { drizzleQuestionsRepository } from './repository.js';
 import { createQuestionsService } from './service.js';
 import { QuestionSchema, UpdateQuestionBody, serializeQuestion } from './schema.js';
+import { drizzleAdaptationRepository } from '../adaptation/repository.js';
+import { createEditorialAdaptationHook } from '../adaptation/auto-adapt.js';
 
 const ErrorShape = Type.Object({
   error: Type.Object({ code: Type.String(), message: Type.String() }),
@@ -24,7 +26,9 @@ export async function questionsModule(app: FastifyInstance): Promise<void> {
   await app.register(
     async (router) => {
       const r = router.withTypeProvider<TypeBoxTypeProvider>();
-      const service = createQuestionsService(drizzleQuestionsRepository);
+      const service = createQuestionsService(drizzleQuestionsRepository, {
+        onQuestionEdited: createEditorialAdaptationHook(drizzleAdaptationRepository),
+      });
 
       // PATCH /questions/:id — правка вопроса; всегда включает защиту is_verified.
       r.patch(

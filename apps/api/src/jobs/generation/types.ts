@@ -7,7 +7,12 @@
  */
 
 import type { GenerationStage, NewQuestion, QuizFormat } from '../../db/schema.js';
-import type { ExistingVerifiedQuestion, LlmClient, SourceMaterialSlot } from '../../llm/index.js';
+import type {
+  AdaptationProfileSlot,
+  ExistingVerifiedQuestion,
+  LlmClient,
+  SourceMaterialSlot,
+} from '../../llm/index.js';
 
 /** Порядок подэтапов генерации (ADR §3.2). */
 export const GENERATION_STAGE_ORDER: readonly GenerationStage[] = [
@@ -56,6 +61,11 @@ export interface GenerationRepository {
   getTopic(topicId: string): Promise<TopicRef | null>;
   listMaterials(topicId: string): Promise<SourceMaterialSlot[]>;
   listVerifiedQuestions(quizId: string): Promise<ExistingVerifiedQuestion[]>;
+  /**
+   * Активный профиль адаптации редактора (Этап 8). `null` — профиля нет,
+   * генерация идёт с дефолтными параметрами.
+   */
+  getActiveAdaptationProfile(): Promise<AdaptationProfileSlot | null>;
   /** Записать текущий подэтап в `quizzes.generation_stage`. */
   setStage(quizId: string, stage: GenerationStage): Promise<void>;
   /** Атомарно заменить все неверифицированные вопросы результатом генерации. */

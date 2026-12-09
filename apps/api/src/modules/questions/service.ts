@@ -8,6 +8,17 @@
 import type { Difficulty, Question, QuizMechanic } from '../../db/schema.js';
 import type { QuestionUpdatePatch, QuestionsRepository } from './repository.js';
 
+/** Уведомление о правке текста вопроса — вход авто-адаптации редактора (Этап 8). */
+export interface QuestionEditListener {
+  onQuestionEdited(input: { oldText: string; newText: string }): Promise<void>;
+}
+
+/** Опциональные зависимости сервиса (DI). */
+export interface QuestionsServiceDeps {
+  /** Хук авто-адаптации: вызывается после правки текста (ошибки не ломают правку). */
+  onQuestionEdited?: QuestionEditListener;
+}
+
 /** Поля, которые редактор может изменить через `PATCH /questions/:id`. */
 export interface QuestionUpdateInput {
   text?: string;
@@ -31,7 +42,10 @@ export interface QuestionsService {
 }
 
 /** Создаёт сервис вопросов поверх абстрактного репозитория (DI для тестов). */
-export function createQuestionsService(repo: QuestionsRepository): QuestionsService {
+export function createQuestionsService(
+  repo: QuestionsRepository,
+  deps: QuestionsServiceDeps = {},
+): QuestionsService {
   return {
     async updateQuestion(id, input) {
       const patch = toPatch(input);
@@ -60,6 +74,21 @@ export function createQuestionsService(repo: QuestionsRepository): QuestionsServ
 
       const updated = await repo.updateQuestion(id, { ...patch, isVerified: true });
       if (!updated) return { kind: 'not_found' };
+
+      // Авто-адаптация редактора: сокращение вопроса может снизить
+      // max_question_length (Этап 8). Сбой хука не должен ломать правку.
+      const nextText = patch.text;
+      if (deps.onQuestionEdited && nextText !== undefined && nextText !== question.text) {
+        try {
+          await deps.onQuestionEdited.onQuestionEdited({
+            oldText: question.text,
+            newText: nextText,
+          });
+        } catch {
+          // Журнал/профиль адаптации — вторичная побочная логика.
+        }
+      }
+
       return { kind: 'ok', question: updated };
     },
 
