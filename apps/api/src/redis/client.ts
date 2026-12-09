@@ -60,10 +60,26 @@ redis.on('ready', () => {
   console.warn(`[redis] reconnected${suffix}`);
 });
 
+/** Таймаут пинга в `/health`: healthcheck должен отвечать, а не ждать. */
+const PING_TIMEOUT_MS = 500;
+
 /** Пинг Redis — используется в `/health`. */
 export async function pingRedis(): Promise<boolean> {
+  // При `maxRetriesPerRequest: null` команда встаёт в offline-очередь и ждёт
+  // реконнекта бесконечно — такой ответ для healthcheck бесполезен.
+  if (redis.status !== 'ready') return false;
+
   try {
-    const res = await redis.ping();
+    const res = await Promise.race([
+      redis.ping(),
+      new Promise<never>((_, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error(`redis ping timeout after ${PING_TIMEOUT_MS}ms`)),
+          PING_TIMEOUT_MS,
+        );
+        timer.unref();
+      }),
+    ]);
     return res === 'PONG';
   } catch {
     return false;
