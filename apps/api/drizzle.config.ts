@@ -1,5 +1,11 @@
-import 'dotenv/config';
+import { config } from 'dotenv';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'drizzle-kit';
+
+// drizzle-kit запускается с cwd=`apps/api`, поэтому путь к единственному `.env`
+// вычисляем от файла конфига (а не от cwd). См. `src/config/load-env.ts`.
+config({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../.env') });
 
 // Конфигурация drizzle-kit для генерации миграций и push-схемы.
 // БД: PostgreSQL 16 (см. ADR §2). Источник схем — src/db/schema.ts.

@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../config/load-env.js';
 import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
 

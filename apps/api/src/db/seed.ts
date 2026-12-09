@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../config/load-env.js';
 import { db, pgClient as sql } from '../db/client.js';
 import { sourceMaterials, topics } from './schema.js';
 import { createHabrClient } from '../modules/topics/discovery/habr-client.js';

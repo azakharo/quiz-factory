@@ -21,17 +21,17 @@ the live state instead:
 Do not assume a layer exists just because the plan lists it; read the
 directory. Notable scaffolding vs. real-code mismatches to expect:
 
-- `apps/api` modules (`topics`, `quizzes`, …) currently only register
-  route prefixes — the routes are `TODO(Этап N)` stubs until the
-  matching stage lands. A registered prefix does **not** mean working
-  endpoints.
+- `apps/api` modules are filled in stage by stage — open the file, not
+  the plan. Some (`topics`, `quizzes`) already serve real routes; others
+  are still `TODO(Этап N)` stubs. A registered prefix alone does **not**
+  mean working endpoints.
 - `apps/web` `dev`/`build` scripts are placeholder `echo` until
   Этап 9 (the web dev/build server is not wired up yet). `apps/api`
   `dev`/`build`/`start` **are** real (Fastify via `tsx watch` /
   `tsc` / `node dist/server.js`).
 - `packages/shared` is an empty `export {}` shell — types get added
-  as endpoints land. There is **no test runner configured** and no
-  tests; don't assume `npm test` exists.
+  as endpoints land. `apps/api` uses Vitest (`src/**/*.test.ts`) —
+  run `npm test` from `apps/api`.
 
 ## Repo shape — non-obvious bits
 
@@ -58,10 +58,13 @@ directory. Notable scaffolding vs. real-code mismatches to expect:
   keeps them. Do not gitignore the `drizzle/` directory.
 - `drizzle/` and `opencode.jsonc` are in `.prettierignore` — don't
   format them.
-- `drizzle.config.ts`, `src/db/client.ts`, `src/config/env.ts`, and
-  `src/redis/client.ts` each begin with `import 'dotenv/config'`. Env
-  is **not** auto-loaded by Node; that import is what loads `.env`.
-  Keep it first in any new server-side entrypoint.
+- There is a **single `.env` at the repo root**. It is loaded by
+  `src/config/load-env.ts`, which resolves the path from the module
+  location (not cwd) — so starting the API from `apps/api` still finds
+  it. Import `config/load-env.js` first in any new server-side
+  entrypoint; do **not** use `import 'dotenv/config'` (it resolves
+  relative to cwd and misses the root file). `drizzle.config.ts` does
+  the same absolute-path resolution inline.
 - `postgres()` client uses `prepare: false` and `drizzle-kit` config
   sets `breakpoints: true` — both required for transactional DDL during
   migrations. Don't "simplify" them away.
@@ -116,7 +119,7 @@ between packages).
 Prettier: single quotes, semicolons, `trailingComma: "all"`,
 `printWidth: 100`, `tabWidth: 2`, `endOfLine: "lf"`. ESLint uses flat
 config (`eslint.config.mjs`), extends `typescript-eslint` recommended
-+ `eslint-config-prettier`. Unused vars are `warn`, not `error`.
+plus `eslint-config-prettier`. Unused vars are `warn`, not `error`.
 `.editorconfig` enforces LF + 2-space; `[*.md]` keeps trailing
 whitespace (don't strip it from markdown).
 

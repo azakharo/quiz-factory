@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './config/load-env.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
