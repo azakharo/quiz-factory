@@ -270,8 +270,9 @@ function backoffMs(headers: Record<string, string>, attempt: number): number {
 }
 
 function sleep(ms: number): Promise<void> {
+  // Не вызываем unref(): таймер ретрая должен удерживать event loop,
+  // иначе процесс может завершиться во время ожидания повторной попытки.
   return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    t.unref();
+    setTimeout(resolve, ms);
   });
 }
