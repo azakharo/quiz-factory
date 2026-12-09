@@ -13,7 +13,7 @@ import { sourceMaterials, topics } from '../../../db/schema.js';
 export interface TopicWithPopularity {
   id: string;
   title: string;
-  subreddit: string;
+  source: string;
   upvotes: number;
   comments: number;
   postUrl: string;
@@ -64,7 +64,7 @@ function toTopicWithPopularity(row: typeof topics.$inferSelect): TopicWithPopula
 function buildPopularityExplanation(row: typeof topics.$inferSelect): string {
   const ageWord = row.hoursAgo === 1 ? 'час назад' : row.hoursAgo < 5 ? 'часа назад' : 'часов назад';
   return (
-    `Тема из ${row.subreddit}: ${row.upvotes} апвоутов и ${row.comments} комментариев ` +
+    `Тема из ${row.source}: ${row.upvotes} плюс-голосов и ${row.comments} комментариев ` +
     `за ~${row.hoursAgo} ${ageWord}. Trend Score = ${row.trendScore} ` +
     `(формула: (Up*0.6 + Comments*1.5) / max(1, HoursAgo)). ` +
     `Источник: ${row.postUrl}`

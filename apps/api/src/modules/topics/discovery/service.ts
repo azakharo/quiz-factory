@@ -1,39 +1,42 @@
 /**
  * Discovery-сервис (ADR §3.1).
  *
- * Оркестрирует Reddit + Wikipedia + Wikimedia Commons:
- *   1. Получает топ-посты 4 сабреддитов (r/movies, r/gaming, r/television,
- *      r/technology) за 24ч.
- *   2. Считает Trend Score по формуле ADR §3.1.
- *   3. Для каждого поста: ищет Wikipedia-статью по ключевой сущности (по
- *      заголовку поста), извлекает введённый абзац; ищет изображение/постер
- *      на Wikimedia Commons.
+ * Оркестрирует Habr + Wikipedia + Wikimedia Commons:
+ *   1. Получает топ-публикации Хабра за 24ч (RSS `articles/top/daily` +
+ *      обогащение метриками через недокументированный, но стабильный
+ *      `kek/v2/articles/{id}`).
+ *   2. Считает Trend Score по формуле ADR §3.1
+ *      ((votesPlus*0.6 + comments*1.5) / max(1, hoursAgo)).
+ *   3. Для каждой публикации: ищет Wikipedia-статью по ключевой сущности
+ *      (по заголовку публикации), извлекает введённый абзац; ищет
+ *      изображение/постер на Wikimedia Commons.
  *   4. Атомарно персистит тему + её source_materials в PostgreSQL.
  *
  * Гибридность / кэш-фоллбэк (ADR §3.1):
- *   При сетевом сбое Reddit/Wikipedia сервис НЕ падает, а возвращает ранее
+ *   При сетевом сбое Habr/Wikipedia сервис НЕ падает, а возвращает ранее
  *   сохранённые темы из БД. Источник (живой vs кэш) указывается в результате.
+ *
+ * Замена Reddit → Habr (2026): Reddit требует OAuth2, недоступно без
+ * аутентификации; Хабр русскоязычный, доступен из РФ, отдаёт данные без ключа.
  */
 
 import { eq } from 'drizzle-orm';
 import { db } from '../../../db/client.js';
 import { sourceMaterials, topics } from '../../../db/schema.js';
 import { calcTrendScore, hoursSince } from './trend-score.js';
-import { createRedditClient, type RedditClient } from './reddit-client.js';
+import { createHabrClient, type HabrClient } from './habr-client.js';
 import { createWikipediaClient, type WikipediaClient } from './wikipedia-client.js';
 import { createCommonsClient, type CommonsClient } from './commons-client.js';
+import { globalFetch, type HttpGet } from './http-transport.js';
 
-/** Сабреддиты-источники по умолчанию (ADR §3.1). */
-export const DEFAULT_SUBREDDITS = ['movies', 'gaming', 'television', 'technology'] as const;
-
-/** User-Agent для запросов к Wikipedia/Reddit (требуется ими, без него 403). */
+/** User-Agent для запросов к Habr/Wikipedia (требуется ими, без него 403/429). */
 export const DISCOVERY_USER_AGENT =
   process.env['DISCOVERY_USER_AGENT'] ?? 'quiz-factory-bot/0.1 (discovery; +https://example.org)';
 
 /** Сырая тема, собранная discovery-слоем (до персиста). */
 export interface DiscoveredTopic {
   title: string;
-  subreddit: string;
+  source: string;
   upvotes: number;
   comments: number;
   postUrl: string;
@@ -60,30 +63,41 @@ export interface RefreshResult {
 
 export interface DiscoveryService {
   /** Собрать темы из внешних источников и сохранить их в БД. */
-  refresh(opts?: { subreddits?: readonly string[]; limit?: number }): Promise<RefreshResult>;
+  refresh(opts?: { limit?: number; window?: 'daily' | 'weekly' | 'monthly' }): Promise<RefreshResult>;
 }
 
 export interface DiscoveryDeps {
-  reddit?: RedditClient;
+  habr?: HabrClient;
   wikipedia?: WikipediaClient;
   commons?: CommonsClient;
+  /** Транспорт; по умолчанию — globalFetch. В тестах подменяется моком. */
+  httpGet?: HttpGet;
+  /**
+   * Функция персиста тем в БД. По умолчанию — `persistTopics` (реальная запись
+   * в PostgreSQL). В тестах подменяется no-op'ом, чтобы юнит-тесты не мутировали
+   * прод-БД.
+   */
+  persist?: (topics: DiscoveredTopic[]) => Promise<number>;
 }
 
 /** Фабрика: все клиенты создаются с дефолтным HTTP-транспортом (глобальный fetch). */
 export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryService {
-  const reddit = deps.reddit ?? createRedditClient(globalFetch, DISCOVERY_USER_AGENT);
-  const wikipedia = deps.wikipedia ?? createWikipediaClient(globalFetch, DISCOVERY_USER_AGENT);
-  const commons = deps.commons ?? createCommonsClient(globalFetch, DISCOVERY_USER_AGENT);
+  const httpGet = deps.httpGet ?? globalFetch;
+  const habr = deps.habr ?? createHabrClient(httpGet, DISCOVERY_USER_AGENT);
+  const wikipedia = deps.wikipedia ?? createWikipediaClient(httpGet, DISCOVERY_USER_AGENT);
+  const commons = deps.commons ?? createCommonsClient(httpGet, DISCOVERY_USER_AGENT);
+  // persist по умолчанию = реальная запись в БД; в тестах подменяется.
+  const persist = deps.persist ?? persistTopics;
 
   return {
-    async refresh({ subreddits = DEFAULT_SUBREDDITS, limit = 3 } = {}): Promise<RefreshResult> {
+    async refresh({ limit = 5, window = 'daily' } = {}): Promise<RefreshResult> {
       try {
         const { topics: discovered, errors } = await collectTopics(
-          reddit,
+          habr,
           wikipedia,
           commons,
-          subreddits,
           limit,
+          window,
         );
         if (discovered.length === 0) {
           // Живой парсинг ничего не вернул — фоллбэк. Если при этом были
@@ -94,7 +108,7 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
               : 'no live topics returned';
           return { saved: 0, source: 'cache', fallbackReason: reason };
         }
-        const saved = await persistTopics(discovered);
+        const saved = await persist(discovered);
         return { saved, source: 'live' };
       } catch (err) {
         // Фоллбэк: при сетевом сбое просто не сохраняем ничего и возвращаем
@@ -109,109 +123,95 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
   };
 }
 
-/** Обёртка над глобальным fetch с сигнатурой HttpGet (для DI в тестах). */
-const globalFetch = async (
-  url: string,
-  init?: { headers?: Record<string, string> },
-): Promise<{ ok: boolean; status: number; text: () => Promise<string> }> => {
-  const res = await fetch(url, init);
-  return { ok: res.ok, status: res.status, text: () => res.text() };
-};
-
 async function collectTopics(
-  reddit: RedditClient,
+  habr: HabrClient,
   wikipedia: WikipediaClient,
   commons: CommonsClient,
-  subreddits: readonly string[],
   limit: number,
+  window: 'daily' | 'weekly' | 'monthly',
 ): Promise<{ topics: DiscoveredTopic[]; errors: string[] }> {
   const out: DiscoveredTopic[] = [];
   const errors: string[] = [];
 
-  for (const subreddit of subreddits) {
-    let posts;
+  let posts;
+  try {
+    posts = await habr.fetchTopPosts({ limit, window });
+  } catch (err) {
+    // Сбой Хабра — весь discovery фоллбэчит в кэш (ADR §3.1).
+    errors.push(`habr: ${err instanceof Error ? err.message : 'fetch error'}`);
+    return { topics: out, errors };
+  }
+
+  for (const post of posts) {
+    const hoursAgo = post.createdUtc > 0 ? hoursSince(post.createdUtc) : 0;
+    const trendScore = calcTrendScore(post.upvotes, post.comments, hoursAgo);
+
+    // Wikipedia + Commons — best-effort: при сбое они не должны ломать тему,
+    // тема сохранится даже без расширенной фактуры (только Habr-источник).
+    let wikiArticle: Awaited<ReturnType<WikipediaClient['fetchArticle']>> = null;
     try {
-      posts = await reddit.fetchTopPosts({ subreddit, limit });
-    } catch (err) {
-      // Сбой одного сабреддита не должен валить весь discovery (ADR §3.1:
-      // «гибридная работа с внешними данными»). Запоминаем для диагностики.
-      errors.push(`r/${subreddit}: ${err instanceof Error ? err.message : 'fetch error'}`);
-      continue;
+      wikiArticle = await wikipedia.fetchArticle(post.title);
+    } catch {
+      wikiArticle = null;
     }
 
-    for (const post of posts) {
-      const hoursAgo = post.createdUtc > 0 ? hoursSince(post.createdUtc) : 0;
-      const trendScore = calcTrendScore(post.upvotes, post.comments, hoursAgo);
+    let commonsImage: Awaited<ReturnType<CommonsClient['searchImage']>> = null;
+    try {
+      commonsImage = await commons.searchImage(post.title);
+    } catch {
+      commonsImage = null;
+    }
 
-      // Wikipedia + Commons — best-effort: при сбое они не должны ломать тему,
-      // тема сохранится даже без расширенной фактуры (только Reddit-источник).
-      let wikiArticle: Awaited<ReturnType<WikipediaClient['fetchArticle']>> = null;
-      try {
-        wikiArticle = await wikipedia.fetchArticle(post.title);
-      } catch {
-        wikiArticle = null;
-      }
-
-      let commonsImage: Awaited<ReturnType<CommonsClient['searchImage']>> = null;
-      try {
-        commonsImage = await commons.searchImage(post.title);
-      } catch {
-        commonsImage = null;
-      }
-
-      const sourceMaterials: DiscoveredTopic['sourceMaterials'] = [];
-      if (wikiArticle) {
-        if (wikiArticle.introExtract) {
-          sourceMaterials.push({
-            kind: 'text',
-            content: wikiArticle.introExtract.split('\n')[0] ?? wikiArticle.introExtract,
-            sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
-          });
-        }
-        if (wikiArticle.thumbnailUrl) {
-          sourceMaterials.push({
-            kind: 'image',
-            content: `Изображение статьи «${wikiArticle.title}» (Wikipedia).`,
-            sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
-            imageUrl: wikiArticle.thumbnailUrl,
-            license: 'Wikipedia thumbnail',
-          });
-        }
-      }
-      if (commonsImage) {
+    const sourceMaterials: DiscoveredTopic['sourceMaterials'] = [];
+    if (wikiArticle) {
+      if (wikiArticle.introExtract) {
         sourceMaterials.push({
-          kind: 'image',
-          content: commonsImage.title ? `Изображение: ${commonsImage.title}` : 'Изображение из Wikimedia Commons',
-          sourceUrl: commonsImage.descriptionUrl ?? `https://commons.wikimedia.org/wiki/${commonsImage.title}`,
-          imageUrl: commonsImage.thumbUrl,
-          license: commonsImage.license,
+          kind: 'text',
+          content: wikiArticle.introExtract.split('\n')[0] ?? wikiArticle.introExtract,
+          sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
         });
       }
-
-      const imageUrl =
-        commonsImage?.thumbUrl ?? wikiArticle?.thumbnailUrl ?? post.thumbnailUrl;
-
-      out.push({
-        title: post.title,
-        subreddit: post.subreddit,
-        upvotes: post.upvotes,
-        comments: post.comments,
-        postUrl: post.postUrl.startsWith('http')
-          ? post.postUrl
-          : `https://www.reddit.com${post.postUrl}`,
-        hoursAgo,
-        trendScore,
-        imageUrl,
-        sourceMaterials,
+      if (wikiArticle.thumbnailUrl) {
+        sourceMaterials.push({
+          kind: 'image',
+          content: `Изображение статьи «${wikiArticle.title}» (Wikipedia).`,
+          sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
+          imageUrl: wikiArticle.thumbnailUrl,
+          license: 'Wikipedia thumbnail',
+        });
+      }
+    }
+    if (commonsImage) {
+      sourceMaterials.push({
+        kind: 'image',
+        content: commonsImage.title ? `Изображение: ${commonsImage.title}` : 'Изображение из Wikimedia Commons',
+        sourceUrl: commonsImage.descriptionUrl ?? `https://commons.wikimedia.org/wiki/${commonsImage.title}`,
+        imageUrl: commonsImage.thumbUrl,
+        license: commonsImage.license,
       });
     }
+
+    const imageUrl =
+      post.thumbnailUrl ?? commonsImage?.thumbUrl ?? wikiArticle?.thumbnailUrl ?? null;
+
+    out.push({
+      title: post.title,
+      source: post.source,
+      upvotes: post.upvotes,
+      comments: post.comments,
+      postUrl: post.postUrl,
+      hoursAgo,
+      trendScore,
+      imageUrl,
+      sourceMaterials,
+    });
   }
 
   return { topics: out, errors };
 }
 
 /**
- * Персист тем в БД. Один пост = одна тема (по title) + её source_materials.
+ * Персист тем в БД. Одна публикация = одна тема (по postUrl) + её source_materials.
  *
  * Дедупликация: если тема с таким же `postUrl` уже есть в БД, мы её пропускаем
  * (повторный refresh не плодит дубликаты).
@@ -230,7 +230,7 @@ export async function persistTopics(discovered: DiscoveredTopic[]): Promise<numb
       .insert(topics)
       .values({
         title: t.title,
-        subreddit: t.subreddit,
+        source: t.source,
         upvotes: t.upvotes,
         comments: t.comments,
         postUrl: t.postUrl,

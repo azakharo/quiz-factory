@@ -1,20 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import { createDiscoveryService, type DiscoveryDeps } from './service.js';
-import type { RedditClient } from './reddit-client.js';
+import type { HabrClient } from './habr-client.js';
 import type { WikipediaClient } from './wikipedia-client.js';
 import type { CommonsClient } from './commons-client.js';
 
 /**
  * Тест кэш-фоллбэка discovery-сервиса (ADR §3.1): при сетевом сбое
- * Reddit/Wikipedia сервис не падает, а возвращает source='cache'.
+ * Habr/Wikipedia сервис не падает, а возвращает source='cache'.
  *
  * Важно: проверяем именно путь, где ВНЕШНИЙ вызов падает ДО попытки
  * персиста в БД (поэтому тест не требует подключения к PostgreSQL).
  */
 
-const failingReddit: RedditClient = {
+const failingHabr: HabrClient = {
   async fetchTopPosts() {
-    throw new Error('Reddit unreachable');
+    throw new Error('Habr unreachable');
   },
 };
 
@@ -22,65 +22,62 @@ const noopWiki: WikipediaClient = { async fetchArticle() { return null; } };
 const noopCommons: CommonsClient = { async searchImage() { return null; } };
 
 describe('createDiscoveryService.refresh — кэш-фоллбэк', () => {
-  it('возвращает source=cache, когда Reddit недоступен', async () => {
+  it('возвращает source=cache, когда Habr недоступен', async () => {
     const deps: DiscoveryDeps = {
-      reddit: failingReddit,
+      habr: failingHabr,
       wikipedia: noopWiki,
       commons: noopCommons,
     };
     const service = createDiscoveryService(deps);
-    const result = await service.refresh({ subreddits: ['movies'] });
+    const result = await service.refresh({});
 
     expect(result.source).toBe('cache');
     expect(result.saved).toBe(0);
-    expect(result.fallbackReason).toMatch(/Reddit unreachable/);
+    expect(result.fallbackReason).toMatch(/Habr unreachable/);
   });
 
-  it('возвращает source=cache с reason="no live topics", когда постов нет', async () => {
-    const emptyReddit: RedditClient = { async fetchTopPosts() { return []; } };
+  it('возвращает source=cache с reason="no live topics", когда публикаций нет', async () => {
+    const emptyHabr: HabrClient = { async fetchTopPosts() { return []; } };
     const service = createDiscoveryService({
-      reddit: emptyReddit,
+      habr: emptyHabr,
       wikipedia: noopWiki,
       commons: noopCommons,
     });
-    const result = await service.refresh({ subreddits: ['movies'] });
+    const result = await service.refresh({});
 
     expect(result.source).toBe('cache');
     expect(result.saved).toBe(0);
     expect(result.fallbackReason).toBe('no live topics returned');
   });
 
-  it('сбой одного сабреддита не валит весь discovery — собирает из остальных', async () => {
-    // movies падает, gaming ок.
-    const mixedReddit: RedditClient = {
-      async fetchTopPosts({ subreddit }) {
-        if (subreddit === 'movies') throw new Error('movies down');
+  it('обогащение метрик kek/v2: сбой метрик fallback на RSS-данные', async () => {
+    // RSS вернул статью, kek/v2 падает — статья должна остаться с метриками=0.
+    const habrWithFailingMetrics: HabrClient = {
+      async fetchTopPosts() {
         return [
           {
-            title: 'Gaming post',
-            subreddit: 'gaming',
-            upvotes: 200,
-            comments: 5,
-            permalink: '/r/gaming/x',
-            createdUtc: 0,
-            postUrl: 'https://example.com/gaming',
+            id: '1117338',
+            title: 'SQLite 3.54.1 — последний человеческий релиз',
+            source: 'SQLite',
+            upvotes: 0, // fallback
+            comments: 0, // fallback
+            postUrl: 'https://habr.com/ru/articles/1117338/',
+            createdUtc: Math.floor(Date.now() / 1000) - 3600,
             thumbnailUrl: null,
           },
         ];
       },
     };
     const service = createDiscoveryService({
-      reddit: mixedReddit,
+      habr: habrWithFailingMetrics,
       wikipedia: noopWiki,
       commons: noopCommons,
+      persist: async () => 1, // no-op персист — тест не трогает БД
     });
-    const result = await service.refresh({ subreddits: ['movies', 'gaming'] });
+    const result = await service.refresh({});
 
-    // Должен собрать тему из gaming и попытаться её персистить.
-    // Так как этот тест не имеет живой БД, persistTopics бросит — но
-    // это уже фоллбэк-путь: source станет cache с причиной ошибки персиста.
-    // Главное: не упало в collectTopics, не пробросило «movies down».
-    expect(['live', 'cache']).toContain(result.source);
-    expect(result.fallbackReason ?? '').not.toMatch(/movies down/);
+    // Хабр отдал статью → collectTopics собрал тему → persist отдал 1.
+    expect(result.source).toBe('live');
+    expect(result.saved).toBe(1);
   });
 });

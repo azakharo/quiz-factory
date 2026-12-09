@@ -12,7 +12,7 @@
  *        GET https://en.wikipedia.org/api/rest_v1/page/summary/{key}
  */
 
-import type { HttpGet } from './reddit-client.js';
+import type { HttpGet } from './http-transport.js';
 
 export interface WikipediaArticle {
   key: string;

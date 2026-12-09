@@ -21,7 +21,7 @@ import { createDiscoveryService, type RefreshResult } from './discovery/service.
 const TopicSchema = Type.Object({
   id: Type.String({ format: 'uuid' }),
   title: Type.String(),
-  subreddit: Type.String(),
+  source: Type.String(),
   upvotes: Type.Integer(),
   comments: Type.Integer(),
   postUrl: Type.String(),
@@ -128,7 +128,7 @@ function serializeTopic(t: TopicWithPopularity) {
   return {
     id: t.id,
     title: t.title,
-    subreddit: t.subreddit,
+    source: t.source,
     upvotes: t.upvotes,
     comments: t.comments,
     postUrl: t.postUrl,

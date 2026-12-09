@@ -40,12 +40,14 @@
 ### 3.1. Источники данных и расчет популярности (Discovery Service)
 
 - **Источники:**
-  1. **Reddit Public JSON API** (`r/movies`, `r/gaming`, `r/television`, `r/technology`) — получение топ-постов за 24 часа без необходимости регистрации OAuth-приложения.
+  1. **Habr (habr.com)** — русскоязычный технологический ресурс, доступный из РФ без аутентификации. Заменяет Reddit, который требует OAuth2 (showstopper без регистрации приложения). Двухшаговая стратегия:
+     - **RSS-фид** топ-публикаций за 24 часа: `GET https://habr.com/ru/rss/articles/top/daily/?fl=ru&limit=N` — заголовок, ссылка, дата, автор, категории (метрик нет).
+     - **JSON API `kek/v2`** для метрик по id статьи (из guid): `GET https://habr.com/kek/v2/articles/{id}/?fl=ru` — `statistics.votesCountPlus` (≈upvotes), `commentsCount`, `timePublished` (ISO), `leadData.imageUrl`, `hubs[].title`. Эндпоинт недокументированный, но стабильный; при сбое enrichment'а статья сохраняется с fallback-метриками (0 upvotes, 0 comments, source из RSS `<category>`) — сбой одной статьи не валит весь discovery.
   2. **Wikipedia REST API & Wikimedia Commons API** — поиск релевантной статьи по ключевой сущности из тренда, извлечение структурированных абзацев текста и лицензионных изображений/постеров.
 - **Формула популярности (Trend Score):**
   $$\text{Score} = \min\left(100, \text{round}\left(\frac{\text{Upvotes} \times 0.6 + \text{Comments} \times 1.5}{\max(1, \text{HoursSincePost})} \times k\right)\right)$$
-  Все исходные метрики (`upvotes`, `comments`, `subreddit`, `post_url`, `hours_ago`) сохраняются в БД и отдаются на фронтенд для объяснения популярности.
-- **Seed-данные:** при старте приложения, если таблица `topics` пуста, выполняется автоматический скрипт наполнения базы 3–4 реальными предсобранными темами с картинками.
+  Формула не зависит от конкретного источника: `upvotes` ≈ `votesCountPlus` из `kek/v2`, `comments` — `commentsCount`. Все исходные метрики (`upvotes`, `comments`, `source`, `post_url`, `hours_ago`) сохраняются в БД и отдаются на фронтенд для объяснения популярности. Колонка `topics.source` (varchar 128) хранит хаб/категорию Хабра (первый `<category>` из RSS).
+- **Seed-данные:** при старте приложения, если таблица `topics` пуста, выполняется автоматический скрипт наполнения базы. Primary — live-fetch тем с Хабра (RSS top/daily + kek/v2); fallback на 3–4 статичных предсобранных темы при сетевом сбое.
 
 ### 3.2. Асинхронный пайплайн генерации (BullMQ Pipeline)
 

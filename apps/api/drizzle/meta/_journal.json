@@ -8,6 +8,13 @@
       "when": 1796737414039,
       "tag": "0000_sour_sugar_man",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0001_reddit_to_habr_source",
+      "breakpoints": true
     }
   ]
 }

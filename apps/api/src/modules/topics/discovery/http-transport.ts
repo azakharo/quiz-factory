@@ -1,0 +1,23 @@
+/**
+ * HTTP-транспорт — общий контракт для всех discovery-клиентов (Habr, Wikipedia,
+ * Wikimedia Commons).
+ *
+ * Вынесен отдельно, чтобы клиенты не зависели друг от друга и могли
+ * тестироваться с моком fetch независимо.
+ */
+
+/** Контракт HTTP GET — абстрагирует fetch, чтобы тесты могли подменять транспорт. */
+export type HttpGet = (
+  url: string,
+  init?: { headers?: Record<string, string> },
+) => Promise<{
+  ok: boolean;
+  status: number;
+  text: () => Promise<string>;
+}>;
+
+/** Обёртка над глобальным fetch с сигнатурой HttpGet (для DI в тестах). */
+export const globalFetch: HttpGet = async (url, init) => {
+  const res = await fetch(url, init);
+  return { ok: res.ok, status: res.status, text: () => res.text() };
+};

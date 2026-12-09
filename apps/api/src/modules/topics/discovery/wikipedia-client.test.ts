@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createWikipediaClient } from './wikipedia-client.js';
-import type { HttpGet } from './reddit-client.js';
+import type { HttpGet } from './http-transport.js';
 
 /** Мок с маршрутизацией по URL (search/extract/summary). */
 function routerMock(routes: Record<string, unknown>): HttpGet {

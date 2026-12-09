@@ -9,7 +9,7 @@
  * Возвращает thumburl (640px), полный url и краткую лицензию из extmetadata.
  */
 
-import type { HttpGet } from './reddit-client.js';
+import type { HttpGet } from './http-transport.js';
 
 export interface CommonsImage {
   title: string;

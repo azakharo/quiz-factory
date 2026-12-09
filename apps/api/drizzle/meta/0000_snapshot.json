@@ -545,8 +545,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "subreddit": {
-          "name": "subreddit",
+        "source": {
+          "name": "source",
           "type": "varchar(128)",
           "primaryKey": false,
           "notNull": true
