@@ -1,0 +1,233 @@
+/**
+ * Пайплайн генерации одного опросника (Этап 5, ADR §3.2).
+ *
+ * Подэтапы выполняются последовательно:
+ *   fetching_context → llm_generating → validating_media → saving
+ *
+ * Каждый подэтап перед запуском пишет `generation_stage` в БД. При сбое
+ * пайплайн фиксирует `error`/`failed_stage`/`error_message` и пробрасывает
+ * ошибку дальше — BullMQ помечает джобу как failed, но остальные 4 джобы
+ * (по другим форматам) продолжают работать независимо.
+ *
+ * Retry: `retryFromStage` позволяет продолжить с упавшего подэтапа. Данные,
+ * созданные на предыдущих подэтапах, сохраняются в БД:
+ *   - `llm_generating` сразу пишет сгенерированные вопросы (is_verified=false);
+ *   - `validating_media` обновляет `media_url` у сохранённых вопросов;
+ *   - `saving` финализирует опросник (status=draft).
+ * Поэтому retry с `validating_media`/`saving` не вызывает LLM повторно,
+ * а `is_verified`-вопросы редактора никогда не удаляются.
+ */
+
+import {
+  buildPrompt,
+  DEFAULT_QUESTIONS_COUNT,
+  type LlmQuestion,
+  type LlmQuizResponse,
+  type SourceMaterialSlot,
+} from '../../llm/index.js';
+import type { GenerationStage, NewQuestion } from '../../db/schema.js';
+import {
+  GENERATION_STAGE_ORDER,
+  type GenerationDeps,
+  type GenerationJobData,
+  type GenerationPipelineResult,
+} from './types.js';
+
+/** Ошибка подэтапа: несёт стадию, на которой произошёл сбой. */
+export class GenerationStageError extends Error {
+  readonly stage: GenerationStage;
+  override readonly cause?: unknown;
+
+  constructor(stage: GenerationStage, message: string, cause?: unknown) {
+    super(message);
+    this.name = 'GenerationStageError';
+    this.stage = stage;
+    if (cause !== undefined) this.cause = cause;
+  }
+}
+
+/** Контекст темы, загружаемый на `fetching_context`. */
+interface LoadedContext {
+  topicTitle: string;
+  materials: SourceMaterialSlot[];
+}
+
+/** Выполняет пайплайн целиком (или с указанного подэтапа при retry). */
+export async function runGenerationPipeline(
+  deps: GenerationDeps,
+  job: GenerationJobData,
+): Promise<GenerationPipelineResult> {
+  const startStage: GenerationStage = job.retryFromStage ?? 'fetching_context';
+  const startIndex = GENERATION_STAGE_ORDER.indexOf(startStage);
+  const shouldRun = (stage: GenerationStage) => GENERATION_STAGE_ORDER.indexOf(stage) >= startIndex;
+
+  let currentStage: GenerationStage = startStage;
+  let questionCount: number;
+
+  try {
+    // Контекст нужен на любом подэтапе (retry тоже стартует с чтения темы
+    // и материалов), но `generation_stage` пишем только при первичном проходе.
+    if (shouldRun('fetching_context')) {
+      await deps.repo.setStage(job.quizId, 'fetching_context');
+    }
+    const context = await loadContext(deps, job.topicId);
+
+    if (shouldRun('llm_generating')) {
+      currentStage = 'llm_generating';
+      await deps.repo.setStage(job.quizId, currentStage);
+      questionCount = await generateAndPersist(deps, job, context);
+    } else {
+      // Для retry с validating_media/saving число вопросов уже в БД.
+      questionCount = (await deps.repo.listUnverifiedMediaQuestions(job.quizId)).length;
+    }
+
+    if (shouldRun('validating_media')) {
+      currentStage = 'validating_media';
+      await deps.repo.setStage(job.quizId, currentStage);
+      await validateMedia(deps, job.quizId, context.materials);
+    }
+
+    if (shouldRun('saving')) {
+      currentStage = 'saving';
+      await deps.repo.setStage(job.quizId, currentStage);
+      await deps.repo.finalizeQuiz(job.quizId);
+    }
+
+    deps.logger?.info(
+      { quizId: job.quizId, format: job.format, retriedFrom: job.retryFromStage, questionCount },
+      'Quiz generation pipeline completed',
+    );
+
+    return {
+      quizId: job.quizId,
+      format: job.format,
+      questionCount,
+      ...(job.retryFromStage ? { retriedFrom: job.retryFromStage } : {}),
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // Фиксация сбоя не должна маскировать исходную ошибку.
+    await deps.repo.failQuiz(job.quizId, currentStage, message).catch((failErr: unknown) => {
+      deps.logger?.error(
+        { quizId: job.quizId, stage: currentStage, err: failErr },
+        'Failed to persist quiz generation error',
+      );
+    });
+    deps.logger?.error(
+      { quizId: job.quizId, format: job.format, stage: currentStage, err },
+      'Quiz generation stage failed',
+    );
+    throw err instanceof GenerationStageError
+      ? err
+      : new GenerationStageError(currentStage, message, err);
+  }
+}
+
+async function loadContext(deps: GenerationDeps, topicId: string): Promise<LoadedContext> {
+  const topic = await deps.repo.getTopic(topicId);
+  if (!topic) {
+    throw new Error(`Topic ${topicId} not found`);
+  }
+  const materials = await deps.repo.listMaterials(topicId);
+  if (materials.length === 0) {
+    throw new Error(`Topic ${topicId} has no source materials`);
+  }
+  return { topicTitle: topic.title, materials };
+}
+
+/** Вызов LLM и атомарная запись неверифицированных вопросов. */
+async function generateAndPersist(
+  deps: GenerationDeps,
+  job: GenerationJobData,
+  context: LoadedContext,
+): Promise<number> {
+  const verified = await deps.repo.listVerifiedQuestions(job.quizId);
+  const prompt = buildPrompt({
+    format: job.format,
+    topicTitle: context.topicTitle,
+    sourceMaterials: context.materials,
+    existingVerified: verified,
+    questionsCount: DEFAULT_QUESTIONS_COUNT,
+  });
+
+  const { response, warnings } = await deps.llm.generate({
+    format: job.format,
+    system: prompt.system,
+    user: prompt.user,
+  });
+  if (warnings.length > 0) {
+    deps.logger?.warn({ quizId: job.quizId, warnings }, 'LLM response warnings');
+  }
+
+  const questions = toNewQuestions(job.quizId, response, context.materials);
+  await deps.repo.replaceUnverifiedQuestions(job.quizId, questions);
+  return questions.length;
+}
+
+/**
+ * `validating_media`: проверяет доступность изображений и подменяет
+ * недоступные на fallback-картинку из материалов темы (или на null).
+ */
+async function validateMedia(
+  deps: GenerationDeps,
+  quizId: string,
+  materials: SourceMaterialSlot[],
+): Promise<void> {
+  const fallbackUrl = materials.find((m) => m.kind === 'image' && m.imageUrl)?.imageUrl ?? null;
+  const availability = new Map<string, boolean>();
+  const isAvailable = async (url: string): Promise<boolean> => {
+    const cached = availability.get(url);
+    if (cached !== undefined) return cached;
+    const ok = await deps.mediaValidator.isAvailable(url).catch(() => false);
+    availability.set(url, ok);
+    return ok;
+  };
+
+  const questions = await deps.repo.listUnverifiedMediaQuestions(quizId);
+  for (const question of questions) {
+    if (!question.mediaUrl) continue;
+    if (await isAvailable(question.mediaUrl)) continue;
+
+    const replacement =
+      fallbackUrl && fallbackUrl !== question.mediaUrl && (await isAvailable(fallbackUrl))
+        ? fallbackUrl
+        : null;
+    await deps.repo.updateQuestionMedia(question.id, replacement);
+  }
+}
+
+/**
+ * Маппинг ответа LLM в строки `questions`:
+ *   - `options` — всегда массив строк;
+ *   - `archetypeWeights` — параллельный массив весов (personality_match);
+ *   - `sourceMaterialId` принимается только если он реально есть среди
+ *     материалов темы (защита от галлюцинированного UUID / нарушения FK).
+ */
+function toNewQuestions(
+  quizId: string,
+  response: LlmQuizResponse,
+  materials: SourceMaterialSlot[],
+): NewQuestion[] {
+  const materialIds = new Set(materials.map((m) => m.id));
+  return response.questions.map((q: LlmQuestion): NewQuestion => {
+    const sourceMaterialId =
+      q.sourceMaterialId && materialIds.has(q.sourceMaterialId) ? q.sourceMaterialId : null;
+    const archetypeWeights =
+      q.options.length > 0 && q.options[0]?.kind === 'weighted'
+        ? q.options.map((o) => (o.kind === 'weighted' ? o.weights : {}))
+        : null;
+    return {
+      quizId,
+      text: q.text,
+      options: q.options.map((o) => o.text),
+      correctOption: q.correctOption,
+      archetypeWeights,
+      difficulty: q.difficulty,
+      mediaUrl: q.mediaUrl,
+      explanation: q.explanation,
+      sourceMaterialId,
+      sourceQuote: q.sourceQuote,
+      isVerified: false,
+    };
+  });
+}

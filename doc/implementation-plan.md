@@ -129,20 +129,20 @@
 - [x] Валидация ответа LLM по JSON Schema (типы, наличие sourceId, число вопросов, непустые опции).
 - [x] Поддержка инъекции `is_verified`-вопросов в промпт как «уже существующие (не дублировать)» для перегенерации.
 
-### Этап 5 — BullMQ-пайплайн генерации (1.5–2 дня)
+### Этап 5 — BullMQ-пайплайн генерации (1.5–2 дня) ✅
 
-- [ ] Очередь `quiz-generation-queue` и 5 типов джоб по форматам.
-- [ ] Эндпоинт `POST /topics/:id/quizzes` — создаёт 5 записей `quizzes` (`status=generating`) и ставит 5 независимых джоб.
-- [ ] Воркер проходит подэтапы: `fetching_context` → `llm_generating` → `validating_media` → `saving`, пишет `generation_stage` в БД.
-- [ ] На каждом подэтапе:
+- [x] Очередь `quiz-generation-queue` и 5 типов джоб по форматам.
+- [x] Эндпоинт `POST /topics/:id/quizzes` — создаёт 5 записей `quizzes` (`status=generating`) и ставит 5 независимых джоб.
+- [x] Воркер проходит подэтапы: `fetching_context` → `llm_generating` → `validating_media` → `saving`, пишет `generation_stage` в БД.
+- [x] На каждом подэтапе:
   - `fetching_context` — выборка `source_materials` по теме + существующих `is_verified`-вопросов.
   - `llm_generating` — вызов OpenRouter через модуль Этапа 4.
   - `validating_media` — проверка доступности URL изображений, fallback при 404.
   - `saving` — атомарная запись вопросов с привязкой `source_material_id` и `source_quote`.
-- [ ] Обработка ошибок: статус `error`, сохранение `error_message` и `failed_stage`; остальные 4 джоба не падают.
-- [ ] Эндпоинт `POST /quizzes/:id/retry` — перезапуск конкретной джобы с того подэтапа, где произошёл сбой (без потери `is_verified`-вопросов).
-- [ ] Эндпоинт поллинга статуса: `GET /topics/:id/quizzes` — 5 опросников с `status`, `generation_stage`, `failed_stage`, `error_message`.
-- [ ] Интеграционный тест: симуляция падения одного подэтапа + успешный retry.
+- [x] Обработка ошибок: статус `error`, сохранение `error_message` и `failed_stage`; остальные 4 джоба не падают.
+- [x] Эндпоинт `POST /quizzes/:id/retry` — перезапуск конкретной джобы с того подэтапа, где произошёл сбой (без потери `is_verified`-вопросов).
+- [x] Эндпоинт поллинга статуса: `GET /topics/:id/quizzes` — 5 опросников с `status`, `generation_stage`, `failed_stage`, `error_message`.
+- [x] Интеграционный тест: симуляция падения одного подэтапа + успешный retry.
 
 ### Этап 6 — Редактирование и жизненный цикл (1 день)
 

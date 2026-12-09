@@ -70,6 +70,11 @@ export async function buildApp() {
 export async function bootstrap(): Promise<void> {
   const app = await buildApp();
 
+  // Фоновый воркер генерации опросников (Этап 5). В тестах не запускается:
+  // `buildApp()` создаёт только HTTP-инстанс.
+  const { startGenerationWorker } = await import('./jobs/generation/worker.js');
+  startGenerationWorker({ logger: app.log });
+
   let shuttingDown = false;
   const shutdown = async (signal: string) => {
     if (shuttingDown) return;
@@ -78,7 +83,11 @@ export async function bootstrap(): Promise<void> {
     try {
       await app.close();
     } finally {
-      // Закрываем Redis и postgres только после остановки сервера.
+      // Останавливаем воркер/очередь генерации, затем Redis и postgres.
+      const { closeGenerationWorker } = await import('./jobs/generation/worker.js');
+      const { closeGenerationQueue } = await import('./jobs/generation/queue.js');
+      await closeGenerationWorker();
+      await closeGenerationQueue();
       const { closeRedis } = await import('./redis/client.js');
       const { pgClient } = await import('./db/client.js');
       await closeRedis();

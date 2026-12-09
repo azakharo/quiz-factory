@@ -131,6 +131,6 @@ npm run db:studio
 
 ## Этапы реализации
 
-Текущий статус: **Этап 3 — Discovery Service** завершён.
+Текущий статус: **Этап 5 — BullMQ-пайплайн генерации** завершён.
 
-Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 4 (LLM-уровень / OpenRouter).
+Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 6 (Редактирование и жизненный цикл).

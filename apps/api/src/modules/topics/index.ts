@@ -8,6 +8,9 @@ import {
   type TopicWithPopularity,
 } from './discovery/repository.js';
 import { createDiscoveryService, type RefreshResult } from './discovery/service.js';
+import { QuizSchema, serializeQuiz } from '../quizzes/schema.js';
+import { createQuizzesForTopic } from '../../jobs/generation/service.js';
+import { listQuizzesByTopic } from '../../jobs/generation/repository.js';
 
 /**
  * Модуль `topics` — Discovery, расчёт trend_score, кэш (ADR §3.1).
@@ -118,6 +121,47 @@ export async function topicsModule(app: FastifyInstance): Promise<void> {
             kind: m.kind as 'text' | 'image',
             createdAt: m.createdAt.toISOString(),
           }));
+        },
+      );
+
+      // POST /topics/:id/quizzes — создать 5 опросников и 5 независимых джоб (Этап 5).
+      r.post(
+        '/:id/quizzes',
+        {
+          schema: {
+            params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+            response: { 201: Type.Array(QuizSchema), 404: ErrorShape },
+          },
+        },
+        async (req, reply) => {
+          const result = await createQuizzesForTopic(req.params.id);
+          if (result.kind === 'not_found') {
+            return reply
+              .status(404)
+              .send({ error: { code: 'NOT_FOUND', message: 'Topic not found' } });
+          }
+          return reply.status(201).send(result.quizzes.map(serializeQuiz));
+        },
+      );
+
+      // GET /topics/:id/quizzes — поллинг статусов 5 опросников (Этап 5).
+      r.get(
+        '/:id/quizzes',
+        {
+          schema: {
+            params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+            response: { 200: Type.Array(QuizSchema), 404: ErrorShape },
+          },
+        },
+        async (req, reply) => {
+          const topic = await getTopicById(req.params.id);
+          if (!topic) {
+            return reply
+              .status(404)
+              .send({ error: { code: 'NOT_FOUND', message: 'Topic not found' } });
+          }
+          const quizzes = await listQuizzesByTopic(req.params.id);
+          return quizzes.map(serializeQuiz);
         },
       );
     },

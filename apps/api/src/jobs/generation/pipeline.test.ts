@@ -1,0 +1,233 @@
+import { describe, it, expect } from 'vitest';
+import type {
+  ExistingVerifiedQuestion,
+  LlmClient,
+  LlmQuestion,
+  SourceMaterialSlot,
+} from '../../llm/index.js';
+import type { GenerationStage, NewQuestion } from '../../db/schema.js';
+import { GenerationStageError, runGenerationPipeline } from './pipeline.js';
+import type {
+  GenerationJobData,
+  GenerationRepository,
+  MediaValidator,
+  QuestionMediaRef,
+  TopicRef,
+} from './types.js';
+
+/**
+ * Интеграционный тест пайплайна (Этап 5): симуляция падения подэтапа
+ * `validating_media` + успешный retry с того же подэтапа без повторного
+ * вызова LLM и без потери уже сгенерированных вопросов.
+ *
+ * PostgreSQL/Redis/BullMQ не требуются: репозиторий, LLM и медиа-валидатор
+ * подменены in-memory реализациями (DI).
+ */
+
+const TOPIC_ID = '11111111-1111-4111-8111-111111111111';
+const QUIZ_ID = '22222222-2222-4222-8222-222222222222';
+const MATERIAL_ID = '33333333-3333-4333-8333-333333333333';
+const OTHER_MATERIAL_ID = '44444444-4444-4444-8444-444444444444';
+const IMAGE_URL = 'https://example.com/pic.jpg';
+const FALLBACK_IMAGE_URL = 'https://example.com/fallback.jpg';
+
+const materials: SourceMaterialSlot[] = [
+  {
+    id: MATERIAL_ID,
+    kind: 'text',
+    content: 'Dune — роман Фрэнка Герберта, опубликованный в 1965 году.',
+    sourceUrl: 'https://example.com/dune',
+    imageUrl: null,
+    license: null,
+  },
+  {
+    id: OTHER_MATERIAL_ID,
+    kind: 'image',
+    content: 'Обложка Dune',
+    sourceUrl: 'https://example.com/cover',
+    imageUrl: FALLBACK_IMAGE_URL,
+    license: 'CC BY-SA',
+  },
+];
+
+const generatedQuestions: LlmQuestion[] = [
+  {
+    text: 'В каком году опубликован роман Dune?',
+    options: [
+      { kind: 'plain', text: '1965' },
+      { kind: 'plain', text: '1975' },
+    ],
+    correctOption: 0,
+    difficulty: 'easy',
+    explanation: 'Роман вышел в 1965 году.',
+    mediaUrl: null,
+    sourceMaterialId: MATERIAL_ID,
+    sourceQuote: 'опубликованный в 1965 году',
+  },
+  {
+    text: 'Что изображено на обложке?',
+    options: [
+      { kind: 'plain', text: 'Обложка Dune' },
+      { kind: 'plain', text: 'Постер другого фильма' },
+    ],
+    correctOption: 0,
+    difficulty: 'medium',
+    explanation: 'Это официальная обложка.',
+    mediaUrl: IMAGE_URL,
+    sourceMaterialId: OTHER_MATERIAL_ID,
+    sourceQuote: 'Обложка Dune',
+  },
+];
+
+/** In-memory репозиторий: фиксирует stage/ошибки и позволяет уронить media-update. */
+class FakeRepository implements GenerationRepository {
+  readonly stages: GenerationStage[] = [];
+  saved: NewQuestion[] = [];
+  failed: { stage: GenerationStage; message: string } | null = null;
+  finalized = false;
+  throwOnMediaUpdate = false;
+  readonly mediaUpdates: { id: string; mediaUrl: string | null }[] = [];
+
+  async getTopic(topicId: string): Promise<TopicRef | null> {
+    return topicId === TOPIC_ID ? { id: TOPIC_ID, title: 'Dune' } : null;
+  }
+
+  async listMaterials(): Promise<SourceMaterialSlot[]> {
+    return materials;
+  }
+
+  async listVerifiedQuestions(): Promise<ExistingVerifiedQuestion[]> {
+    return [];
+  }
+
+  async setStage(_quizId: string, stage: GenerationStage): Promise<void> {
+    this.stages.push(stage);
+  }
+
+  async replaceUnverifiedQuestions(_quizId: string, questions: NewQuestion[]): Promise<void> {
+    this.saved = questions;
+  }
+
+  async listUnverifiedMediaQuestions(): Promise<QuestionMediaRef[]> {
+    return this.saved.map((q, index) => ({
+      id: `question-${index}`,
+      mediaUrl: q.mediaUrl ?? null,
+    }));
+  }
+
+  async updateQuestionMedia(questionId: string, mediaUrl: string | null): Promise<void> {
+    if (this.throwOnMediaUpdate) {
+      throw new Error('media update failed');
+    }
+    this.mediaUpdates.push({ id: questionId, mediaUrl });
+  }
+
+  async finalizeQuiz(): Promise<void> {
+    this.finalized = true;
+  }
+
+  async failQuiz(_quizId: string, stage: GenerationStage, message: string): Promise<void> {
+    this.failed = { stage, message };
+  }
+}
+
+function createLlmSpy(): { client: LlmClient; calls: number } {
+  const state = { calls: 0 };
+  const client: LlmClient = {
+    async generate(req) {
+      state.calls++;
+      return {
+        response: { format: req.format, questions: generatedQuestions },
+        warnings: [],
+      };
+    },
+  };
+  return {
+    client,
+    get calls() {
+      return state.calls;
+    },
+  };
+}
+
+const availableMedia: MediaValidator = {
+  async isAvailable() {
+    return true;
+  },
+};
+
+const job: GenerationJobData = {
+  quizId: QUIZ_ID,
+  topicId: TOPIC_ID,
+  format: 'fact_quiz',
+};
+
+describe('runGenerationPipeline', () => {
+  it('проходит все подэтапы и финализирует опросник', async () => {
+    const repo = new FakeRepository();
+    const llm = createLlmSpy();
+
+    const result = await runGenerationPipeline(
+      { repo, llm: llm.client, mediaValidator: availableMedia },
+      job,
+    );
+
+    expect(result.questionCount).toBe(2);
+    expect(repo.stages).toEqual([
+      'fetching_context',
+      'llm_generating',
+      'validating_media',
+      'saving',
+    ]);
+    expect(repo.finalized).toBe(true);
+    expect(repo.failed).toBeNull();
+    // sourceMaterialId принимается только для материалов темы.
+    expect(repo.saved[0]?.sourceMaterialId).toBe(MATERIAL_ID);
+    expect(repo.saved[0]?.isVerified).toBe(false);
+  });
+
+  it('фиксирует failed_stage и retry продолжает с validating_media без повторного LLM', async () => {
+    const repo = new FakeRepository();
+    repo.throwOnMediaUpdate = true;
+    const llm = createLlmSpy();
+    // Основное изображение «недоступно», fallback из материалов доступен →
+    // пайплайн попытается подменить URL, и падение media-update сымитирует
+    // сбой подэтапа validating_media.
+    const unavailableMedia: MediaValidator = {
+      async isAvailable(url) {
+        return url === FALLBACK_IMAGE_URL;
+      },
+    };
+
+    await expect(
+      runGenerationPipeline({ repo, llm: llm.client, mediaValidator: unavailableMedia }, job),
+    ).rejects.toBeInstanceOf(GenerationStageError);
+
+    expect(repo.failed).toEqual({
+      stage: 'validating_media',
+      message: 'media update failed',
+    });
+    // Вопросы уже сохранены на llm_generating — retry не должен терять данные.
+    expect(repo.saved).toHaveLength(2);
+    expect(llm.calls).toBe(1);
+
+    const firstRunStages = [...repo.stages];
+    repo.throwOnMediaUpdate = false;
+
+    const retryResult = await runGenerationPipeline(
+      { repo, llm: llm.client, mediaValidator: unavailableMedia },
+      { ...job, retryFromStage: 'validating_media' },
+    );
+
+    expect(retryResult.retriedFrom).toBe('validating_media');
+    expect(repo.finalized).toBe(true);
+    expect(repo.failed).toEqual({ stage: 'validating_media', message: 'media update failed' });
+    // LLM повторно не вызывался.
+    expect(llm.calls).toBe(1);
+    // Retry начался с validating_media, а не с fetching_context.
+    const retryStages = repo.stages.slice(firstRunStages.length);
+    expect(retryStages).toEqual(['validating_media', 'saving']);
+    // Недоступное изображение заменено fallback-картинкой из материалов темы.
+    expect(repo.mediaUpdates).toContainEqual({ id: 'question-1', mediaUrl: FALLBACK_IMAGE_URL });
+  });
+});
