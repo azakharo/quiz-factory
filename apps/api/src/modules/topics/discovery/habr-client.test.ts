@@ -42,6 +42,7 @@ const KEK_FIXTURE = (id: string, votes: number, comments: number, hub: string) =
     leadData: { imageUrl: `https://habrastorage.org/img-${id}.png` },
     statistics: { votesCountPlus: votes, commentsCount: comments },
     hubs: [{ title: hub }],
+    textHtml: `<p>Текст статьи ${id}</p>`,
   });
 
 describe('createHabrClient.fetchTopPosts', () => {
@@ -57,14 +58,15 @@ describe('createHabrClient.fetchTopPosts', () => {
     expect(posts).toHaveLength(2);
     const [p1, p2] = posts;
     expect(p1?.title).toBe('SQLite 3.54.1 — последний человеческий релиз');
-    expect(p1?.source).toBe('SQLite');
+    expect(p1?.source).toBe('sqlite'); // ADR §3.1: первый <category> из RSS
     expect(p1?.upvotes).toBe(40);
     expect(p1?.comments).toBe(86);
     expect(p1?.postUrl).toBe('https://habr.com/ru/articles/1117338/'); // utm stripped
     expect(p1?.thumbnailUrl).toBe('https://habrastorage.org/img-1117338.png');
     expect(p1?.createdUtc).toBeGreaterThan(0);
+    expect(p1?.textHtml).toBe('<p>Текст статьи 1117338</p>');
 
-    expect(p2?.source).toBe('DevOps');
+    expect(p2?.source).toBe('devops'); // первый <category> из RSS
     expect(p2?.upvotes).toBe(58);
   });
 
@@ -93,6 +95,7 @@ describe('createHabrClient.fetchTopPosts', () => {
     expect(posts).toHaveLength(2);
     expect(posts[0]?.upvotes).toBe(0); // fallback
     expect(posts[0]?.comments).toBe(0);
+    expect(posts[0]?.textHtml).toBeNull(); // kek/v2 упал — текста нет
     expect(posts[0]?.source).toBe('sqlite'); // из RSS <category>
     expect(posts[0]?.title).toBe('SQLite 3.54.1 — последний человеческий релиз');
   });

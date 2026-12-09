@@ -57,7 +57,13 @@ export function createCommonsClient(httpGet: HttpGet, userAgent: string): Common
       if (!res.ok) {
         throw new Error(`Commons search failed for "${query}": HTTP ${res.status}`);
       }
-      const body = JSON.parse(await res.text()) as CommonsResponse;
+      // Wikimedia отвечает обычным текстом (например, 429 rate-limit) вместо JSON.
+      let body: CommonsResponse;
+      try {
+        body = JSON.parse(await res.text()) as CommonsResponse;
+      } catch {
+        return null;
+      }
       const pages = body.query?.pages;
       if (!pages) return null;
       const first = Object.values(pages)[0];

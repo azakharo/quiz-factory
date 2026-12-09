@@ -1,12 +1,16 @@
 import 'dotenv/config';
-import { drizzle } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
+import { db, pgClient as sql } from '../db/client.js';
 import { sourceMaterials, topics } from './schema.js';
 import { createHabrClient } from '../modules/topics/discovery/habr-client.js';
+import { createWikipediaClient } from '../modules/topics/discovery/wikipedia-client.js';
+import { createCommonsClient } from '../modules/topics/discovery/commons-client.js';
 import { globalFetch } from '../modules/topics/discovery/http-transport.js';
-import { hoursSince } from '../modules/topics/discovery/trend-score.js';
-
-const dbUrl = process.env['DATABASE_URL'] ?? 'postgresql://quiz:quiz@localhost:5432/quiz_factory';
+import { calcTrendScore } from '../modules/topics/discovery/trend-score.js';
+import {
+  collectDiscoveredTopics,
+  persistTopics,
+  type DiscoveredTopic,
+} from '../modules/topics/discovery/service.js';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Seed-данные (ADR §3.1): fallback-темы, если live-fetch с Хабра недоступен.
@@ -35,11 +39,6 @@ type SeedTopic = {
     license?: string;
   }>;
 };
-
-function calcTrendScore(upvotes: number, comments: number, hoursAgo: number, k = 1): number {
-  const raw = ((upvotes * 0.6 + comments * 1.5) / Math.max(1, hoursAgo)) * k;
-  return Math.min(100, Math.round(raw));
-}
 
 const SEED_TOPICS: SeedTopic[] = [
   {
@@ -168,34 +167,25 @@ const UA =
   process.env['DISCOVERY_USER_AGENT'] ?? 'quiz-factory-bot/0.1 (discovery; +https://example.org)';
 
 /**
- * Живой fetch тем с Хабра (RSS top/daily + kek/v2 метрики) → формат SeedTopic.
+ * Живой fetch тем с Хабра (RSS top/daily + kek/v2 метрики) + сбор фактуры
+ * (тело статьи Хабра, Wikipedia/Commons — best-effort).
  * При сетевом сбое возвращает пустой массив; main() тогда использует SEED_TOPICS.
  */
-async function fetchLiveTopics(limit: number): Promise<SeedTopic[]> {
+async function fetchLiveTopics(limit: number): Promise<DiscoveredTopic[]> {
   const habr = createHabrClient(globalFetch, UA);
-  const posts = await habr.fetchTopPosts({ limit, window: 'daily' });
-  return posts.map((p) => {
-    const hoursAgo = p.createdUtc > 0 ? hoursSince(p.createdUtc) : 0;
-    return {
-      title: p.title,
-      source: p.source,
-      upvotes: p.upvotes,
-      comments: p.comments,
-      postUrl: p.postUrl,
-      hoursAgo,
-      imageUrl: p.thumbnailUrl ?? '',
-      // Live-fetch не тянет source_materials (Wikipedia/Commons — отдельный ход;
-      // enrichment идёт через discovery-сервис при POST /topics/refresh).
-      // Seed кладёт только тему; материалы добавит живой discovery-проход.
-      sourceMaterials: [],
-    } satisfies SeedTopic;
-  });
+  const wikipedia = createWikipediaClient(globalFetch, UA);
+  const commons = createCommonsClient(globalFetch, UA);
+  const { topics: discovered } = await collectDiscoveredTopics(
+    habr,
+    wikipedia,
+    commons,
+    limit,
+    'daily',
+  );
+  return discovered;
 }
 
 async function main() {
-  const sql = postgres(dbUrl, { prepare: false, max: 1 });
-  const db = drizzle(sql, { schema: { topics, sourceMaterials } });
-
   // Проверяем, есть ли уже темы. Если есть — пропускаем seed (идемпотентность).
   const existing = await db.select({ id: topics.id }).from(topics).limit(1);
   if (existing.length > 0) {
@@ -205,21 +195,29 @@ async function main() {
   }
 
   // Primary: живые темы с Хабра. Fallback: статичные SEED_TOPICS.
-  let seedTopics: SeedTopic[];
+  let liveTopics: DiscoveredTopic[];
   try {
     console.log('▶ Попытка live-fetch тем с Хабра (RSS top/daily + kek/v2) ...');
-    seedTopics = await fetchLiveTopics(5);
-    if (seedTopics.length === 0) throw new Error('Habr вернул 0 публикаций');
-    console.log(`  ✔ Habr: ${seedTopics.length} живых тем.`);
+    liveTopics = await fetchLiveTopics(5);
+    if (liveTopics.length === 0) throw new Error('Habr вернул 0 публикаций');
+    console.log(`  ✔ Habr: ${liveTopics.length} живых тем.`);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     console.log(`  ✖ Live-fetch не удался (${reason}), fallback на статичные SEED_TOPICS.`);
-    seedTopics = SEED_TOPICS;
+    liveTopics = [];
   }
 
-  console.log(`▶ Заполнение базы ${seedTopics.length} темами ...`);
+  if (liveTopics.length > 0) {
+    const { created, updated } = await persistTopics(liveTopics);
+    const materials = liveTopics.reduce((sum, t) => sum + t.sourceMaterials.length, 0);
+    console.log(`✔ Seed (live): ${created} новых, ${updated} обновлено, ${materials} материалов.`);
+    await sql.end({ timeout: 5 });
+    process.exit(0);
+  }
 
-  for (const seed of seedTopics) {
+  console.log(`▶ Заполнение базы ${SEED_TOPICS.length} статичными темами ...`);
+
+  for (const seed of SEED_TOPICS) {
     const [topic] = await db
       .insert(topics)
       .values({
@@ -251,7 +249,9 @@ async function main() {
       );
     }
 
-    console.log(`  ✔ «${seed.title}» (source: ${seed.source}) + ${seed.sourceMaterials.length} материала(ов)`);
+    console.log(
+      `  ✔ «${seed.title}» (source: ${seed.source}) + ${seed.sourceMaterials.length} материала(ов)`,
+    );
   }
 
   console.log('✔ Seed завершён.');

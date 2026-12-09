@@ -1,7 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { Type } from '@sinclair/typebox';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
-import { getTopicById, listMaterialsByTopic, listTopics, type TopicWithPopularity } from './discovery/repository.js';
+import {
+  getTopicById,
+  listMaterialsByTopic,
+  listTopics,
+  type TopicWithPopularity,
+} from './discovery/repository.js';
 import { createDiscoveryService, type RefreshResult } from './discovery/service.js';
 
 /**
@@ -45,6 +50,7 @@ const MaterialSchema = Type.Object({
 
 const RefreshResponseSchema = Type.Object({
   saved: Type.Integer(),
+  updated: Type.Integer(),
   source: Type.Union([Type.Literal('live'), Type.Literal('cache')]),
   fallbackReason: Type.Optional(Type.String()),
 });
@@ -55,14 +61,10 @@ export async function topicsModule(app: FastifyInstance): Promise<void> {
       const r = inner.withTypeProvider<TypeBoxTypeProvider>();
 
       // GET /topics — список тем с метриками популярности (PRD §4.1).
-      r.get(
-        '/',
-        { schema: { response: { 200: Type.Array(TopicSchema) } } },
-        async () => {
-          const list = await listTopics();
-          return list.map(serializeTopic);
-        },
-      );
+      r.get('/', { schema: { response: { 200: Type.Array(TopicSchema) } } }, async () => {
+        const list = await listTopics();
+        return list.map(serializeTopic);
+      });
 
       // POST /topics/refresh — обновить список тем (живой парсинг или кэш-фоллбэк).
       r.post(
@@ -86,7 +88,9 @@ export async function topicsModule(app: FastifyInstance): Promise<void> {
         async (req, reply) => {
           const topic = await getTopicById(req.params.id);
           if (!topic) {
-            return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Topic not found' } });
+            return reply
+              .status(404)
+              .send({ error: { code: 'NOT_FOUND', message: 'Topic not found' } });
           }
           return serializeTopic(topic);
         },
@@ -104,7 +108,9 @@ export async function topicsModule(app: FastifyInstance): Promise<void> {
         async (req, reply) => {
           const topic = await getTopicById(req.params.id);
           if (!topic) {
-            return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Topic not found' } });
+            return reply
+              .status(404)
+              .send({ error: { code: 'NOT_FOUND', message: 'Topic not found' } });
           }
           const materials = await listMaterialsByTopic(req.params.id);
           return materials.map((m) => ({

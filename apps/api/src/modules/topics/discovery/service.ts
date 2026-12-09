@@ -24,7 +24,12 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../../db/client.js';
 import { sourceMaterials, topics } from '../../../db/schema.js';
 import { calcTrendScore, hoursSince } from './trend-score.js';
-import { createHabrClient, type HabrClient } from './habr-client.js';
+import {
+  createHabrClient,
+  extractArticleId,
+  type HabrClient,
+  type HabrMetrics,
+} from './habr-client.js';
 import { createWikipediaClient, type WikipediaClient } from './wikipedia-client.js';
 import { createCommonsClient, type CommonsClient } from './commons-client.js';
 import { globalFetch, type HttpGet } from './http-transport.js';
@@ -55,15 +60,26 @@ export interface DiscoveredTopic {
 export interface RefreshResult {
   /** Сколько новых тем было реально сохранено в БД. */
   saved: number;
+  /** Сколько уже существующих тем обновлено и/или дополнено материалами. */
+  updated: number;
   /** Источник данных: `live` (живой парсинг) или `cache` (фоллбэк в БД при сбое). */
   source: 'live' | 'cache';
   /** Если произошёл фолбэк — краткое описание причины (для лога/диагностики). */
   fallbackReason?: string;
 }
 
+/** Результат персиста: новые темы vs обновлённые существующие. */
+export interface PersistResult {
+  created: number;
+  updated: number;
+}
+
 export interface DiscoveryService {
   /** Собрать темы из внешних источников и сохранить их в БД. */
-  refresh(opts?: { limit?: number; window?: 'daily' | 'weekly' | 'monthly' }): Promise<RefreshResult>;
+  refresh(opts?: {
+    limit?: number;
+    window?: 'daily' | 'weekly' | 'monthly';
+  }): Promise<RefreshResult>;
 }
 
 export interface DiscoveryDeps {
@@ -77,7 +93,7 @@ export interface DiscoveryDeps {
    * в PostgreSQL). В тестах подменяется no-op'ом, чтобы юнит-тесты не мутировали
    * прод-БД.
    */
-  persist?: (topics: DiscoveredTopic[]) => Promise<number>;
+  persist?: (topics: DiscoveredTopic[]) => Promise<PersistResult>;
 }
 
 /** Фабрика: все клиенты создаются с дефолтным HTTP-транспортом (глобальный fetch). */
@@ -92,7 +108,7 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
   return {
     async refresh({ limit = 5, window = 'daily' } = {}): Promise<RefreshResult> {
       try {
-        const { topics: discovered, errors } = await collectTopics(
+        const { topics: discovered, errors } = await collectDiscoveredTopics(
           habr,
           wikipedia,
           commons,
@@ -106,15 +122,19 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
             errors.length > 0
               ? `all sources failed: ${errors.join('; ')}`
               : 'no live topics returned';
-          return { saved: 0, source: 'cache', fallbackReason: reason };
+          return { saved: 0, updated: 0, source: 'cache', fallbackReason: reason };
         }
-        const saved = await persist(discovered);
-        return { saved, source: 'live' };
+        const { created, updated } = await persist(discovered);
+        // Добор фактуры для тем, которые уже есть в БД, но выпали из текущего
+        // top-фида (иначе они навсегда останутся без source_materials).
+        const backfilled = await backfillMissingMaterials(habr);
+        return { saved: created, updated: updated + backfilled, source: 'live' };
       } catch (err) {
         // Фоллбэк: при сетевом сбое просто не сохраняем ничего и возвращаем
         // флаг cache — эндпойнт отдаст ранее сохранённые темы из БД.
         return {
           saved: 0,
+          updated: 0,
           source: 'cache',
           fallbackReason: err instanceof Error ? err.message : 'unknown discovery error',
         };
@@ -123,7 +143,7 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
   };
 }
 
-async function collectTopics(
+export async function collectDiscoveredTopics(
   habr: HabrClient,
   wikipedia: WikipediaClient,
   commons: CommonsClient,
@@ -146,48 +166,70 @@ async function collectTopics(
     const hoursAgo = post.createdUtc > 0 ? hoursSince(post.createdUtc) : 0;
     const trendScore = calcTrendScore(post.upvotes, post.comments, hoursAgo);
 
-    // Wikipedia + Commons — best-effort: при сбое они не должны ломать тему,
-    // тема сохранится даже без расширенной фактуры (только Habr-источник).
+    // Основной источник фактуры — тело статьи Хабра (ADR §3.1).
+    const paragraphs = htmlToParagraphs(post.textHtml);
+    const sourceMaterials: DiscoveredTopic['sourceMaterials'] = paragraphs.map((content) => ({
+      kind: 'text' as const,
+      content,
+      sourceUrl: post.postUrl,
+    }));
+    if (post.thumbnailUrl) {
+      sourceMaterials.push({
+        kind: 'image',
+        content: `Иллюстрация к статье «${post.title}» (Хабр).`,
+        sourceUrl: post.postUrl,
+        imageUrl: post.thumbnailUrl,
+        license: 'Habr',
+      });
+    }
+
+    // Wikipedia/Commons — вторичные, best-effort. Не дёргаем Wikipedia, если
+    // текст уже есть из Хабра, и не дёргаем Commons, если картинка уже есть.
     let wikiArticle: Awaited<ReturnType<WikipediaClient['fetchArticle']>> = null;
-    try {
-      wikiArticle = await wikipedia.fetchArticle(post.title);
-    } catch {
-      wikiArticle = null;
-    }
-
-    let commonsImage: Awaited<ReturnType<CommonsClient['searchImage']>> = null;
-    try {
-      commonsImage = await commons.searchImage(post.title);
-    } catch {
-      commonsImage = null;
-    }
-
-    const sourceMaterials: DiscoveredTopic['sourceMaterials'] = [];
-    if (wikiArticle) {
-      if (wikiArticle.introExtract) {
+    if (paragraphs.length === 0) {
+      try {
+        wikiArticle = await wikipedia.fetchArticle(post.title);
+      } catch {
+        wikiArticle = null;
+      }
+      if (wikiArticle?.introExtract) {
         sourceMaterials.push({
           kind: 'text',
           content: wikiArticle.introExtract.split('\n')[0] ?? wikiArticle.introExtract,
           sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
         });
       }
-      if (wikiArticle.thumbnailUrl) {
+    }
+
+    let commonsImage: Awaited<ReturnType<CommonsClient['searchImage']>> = null;
+    if (!post.thumbnailUrl) {
+      try {
+        commonsImage = await commons.searchImage(post.title);
+      } catch {
+        commonsImage = null;
+      }
+      if (commonsImage) {
         sourceMaterials.push({
           kind: 'image',
-          content: `Изображение статьи «${wikiArticle.title}» (Wikipedia).`,
-          sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
-          imageUrl: wikiArticle.thumbnailUrl,
-          license: 'Wikipedia thumbnail',
+          content: commonsImage.title
+            ? `Изображение: ${commonsImage.title}`
+            : 'Изображение из Wikimedia Commons',
+          sourceUrl:
+            commonsImage.descriptionUrl ??
+            `https://commons.wikimedia.org/wiki/${commonsImage.title}`,
+          imageUrl: commonsImage.thumbUrl,
+          license: commonsImage.license,
         });
       }
     }
-    if (commonsImage) {
+
+    if (!post.thumbnailUrl && wikiArticle?.thumbnailUrl) {
       sourceMaterials.push({
         kind: 'image',
-        content: commonsImage.title ? `Изображение: ${commonsImage.title}` : 'Изображение из Wikimedia Commons',
-        sourceUrl: commonsImage.descriptionUrl ?? `https://commons.wikimedia.org/wiki/${commonsImage.title}`,
-        imageUrl: commonsImage.thumbUrl,
-        license: commonsImage.license,
+        content: `Изображение статьи «${wikiArticle.title}» (Wikipedia).`,
+        sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
+        imageUrl: wikiArticle.thumbnailUrl,
+        license: 'Wikipedia thumbnail',
       });
     }
 
@@ -211,22 +253,102 @@ async function collectTopics(
 }
 
 /**
+ * Добирает source_materials для тем, у которых их нет.
+ *
+ * Материалы берутся из тела статьи Хабра по id из `postUrl` (kek/v2) — нужно
+ * для тем, которые уже сохранены, но выпали из текущего top-фида.
+ */
+async function backfillMissingMaterials(habr: HabrClient): Promise<number> {
+  if (!habr.fetchMetrics) return 0;
+
+  const rows = await db.select({ id: topics.id, postUrl: topics.postUrl }).from(topics);
+  let count = 0;
+
+  for (const row of rows) {
+    const has = await db
+      .select({ id: sourceMaterials.id })
+      .from(sourceMaterials)
+      .where(eq(sourceMaterials.topicId, row.id))
+      .limit(1);
+    if (has.length > 0) continue;
+
+    const articleId = extractArticleId(row.postUrl);
+    if (!articleId) continue;
+
+    let metrics: HabrMetrics;
+    try {
+      metrics = await habr.fetchMetrics(articleId);
+    } catch {
+      continue;
+    }
+
+    const materials: DiscoveredTopic['sourceMaterials'] = htmlToParagraphs(metrics.textHtml).map(
+      (content) => ({ kind: 'text' as const, content, sourceUrl: row.postUrl }),
+    );
+    if (metrics.thumbnailUrl) {
+      materials.push({
+        kind: 'image',
+        content: 'Иллюстрация к статье (Хабр).',
+        sourceUrl: row.postUrl,
+        imageUrl: metrics.thumbnailUrl,
+        license: 'Habr',
+      });
+    }
+    if (materials.length === 0) continue;
+
+    const hoursAgo = metrics.createdUtc > 0 ? hoursSince(metrics.createdUtc) : 0;
+    await db
+      .update(topics)
+      .set({
+        upvotes: metrics.upvotes,
+        comments: metrics.comments,
+        hoursAgo,
+        trendScore: calcTrendScore(metrics.upvotes, metrics.comments, hoursAgo),
+        ...(metrics.thumbnailUrl ? { imageUrl: metrics.thumbnailUrl } : {}),
+      })
+      .where(eq(topics.id, row.id));
+    await backfillMaterials(row.id, materials);
+    count++;
+  }
+  return count;
+}
+
+/**
  * Персист тем в БД. Одна публикация = одна тема (по postUrl) + её source_materials.
  *
- * Дедупликация: если тема с таким же `postUrl` уже есть в БД, мы её пропускаем
- * (повторный refresh не плодит дубликаты).
+ * Upsert/backfill: если тема с таким `postUrl` уже есть, обновляем метрики
+ * (upvotes/comments/hoursAgo/trendScore/imageUrl) и добираем недостающие
+ * материалы — повторный refresh не плодит дубли, но и не оставляет старые
+ * темы без фактуры.
  */
-export async function persistTopics(discovered: DiscoveredTopic[]): Promise<number> {
-  let saved = 0;
+export async function persistTopics(discovered: DiscoveredTopic[]): Promise<PersistResult> {
+  let created = 0;
+  let updated = 0;
   for (const t of discovered) {
-    const dup = await db
+    const existing = await db
       .select({ id: topics.id })
       .from(topics)
       .where(eq(topics.postUrl, t.postUrl))
       .limit(1);
-    if (dup.length > 0) continue;
+    const existingId = existing[0]?.id;
 
-    const [created] = await db
+    if (existingId) {
+      await db
+        .update(topics)
+        .set({
+          upvotes: t.upvotes,
+          comments: t.comments,
+          hoursAgo: t.hoursAgo,
+          trendScore: t.trendScore,
+          imageUrl: t.imageUrl,
+        })
+        .where(eq(topics.id, existingId));
+      await backfillMaterials(existingId, t.sourceMaterials);
+      updated++;
+      continue;
+    }
+
+    const [row] = await db
       .insert(topics)
       .values({
         title: t.title,
@@ -239,21 +361,84 @@ export async function persistTopics(discovered: DiscoveredTopic[]): Promise<numb
         imageUrl: t.imageUrl,
       })
       .returning({ id: topics.id });
-    if (!created) continue;
+    if (!row) continue;
 
-    if (t.sourceMaterials.length > 0) {
-      await db.insert(sourceMaterials).values(
-        t.sourceMaterials.map((m) => ({
-          topicId: created.id,
-          kind: m.kind,
-          content: m.content,
-          sourceUrl: m.sourceUrl,
-          imageUrl: m.imageUrl ?? null,
-          license: m.license ?? null,
-        })),
-      );
-    }
-    saved++;
+    await backfillMaterials(row.id, t.sourceMaterials);
+    created++;
   }
-  return saved;
+  return { created, updated };
+}
+
+/** Вставляет материалы темы, пропуская уже существующие (по content). */
+async function backfillMaterials(
+  topicId: string,
+  materials: DiscoveredTopic['sourceMaterials'],
+): Promise<void> {
+  if (materials.length === 0) return;
+
+  const existing = await db
+    .select({ content: sourceMaterials.content })
+    .from(sourceMaterials)
+    .where(eq(sourceMaterials.topicId, topicId));
+  const seen = new Set(existing.map((r) => r.content));
+  const toInsert = materials.filter((m) => !seen.has(m.content));
+  if (toInsert.length === 0) return;
+
+  await db.insert(sourceMaterials).values(
+    toInsert.map((m) => ({
+      topicId,
+      kind: m.kind,
+      content: m.content,
+      sourceUrl: m.sourceUrl,
+      imageUrl: m.imageUrl ?? null,
+      license: m.license ?? null,
+    })),
+  );
+}
+
+/**
+ * Разбивает HTML тела статьи Хабра на текстовые абзацы для source_materials.
+ *
+ * Теги снимаются, HTML-сущности раскодируются, короткие/пустые блоки
+ * отбрасываются; количество ограничено, чтобы не заливать в промпт всю статью.
+ */
+export function htmlToParagraphs(html: string | null, limit = 8): string[] {
+  if (!html) return [];
+  const blocks = html.split(/<\/p\s*>|<br\s*\/?>|<\/h[1-6]\s*>|<\/li\s*>/i);
+  const out: string[] = [];
+  for (const block of blocks) {
+    const text = decodeHtmlEntities(block.replace(/<[^>]*>/g, ' '))
+      .replace(/\s+/g, ' ')
+      .replace(/\s+([,.;:!?])/g, '$1')
+      .trim();
+    if (text.length >= 40) out.push(text);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function decodeHtmlEntities(input: string): string {
+  const named: Record<string, string> = {
+    '&nbsp;': ' ',
+    '&amp;': '&',
+    '&lt;': '<',
+    '&gt;': '>',
+    '&quot;': '"',
+    '&#39;': "'",
+    '&apos;': "'",
+    '&laquo;': '«',
+    '&raquo;': '»',
+    '&mdash;': '—',
+    '&ndash;': '–',
+    '&hellip;': '…',
+  };
+  let result = input;
+  for (const [entity, char] of Object.entries(named)) {
+    result = result.split(entity).join(char);
+  }
+  return result
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    )
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)));
 }

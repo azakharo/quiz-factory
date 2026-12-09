@@ -32,6 +32,8 @@ export interface RawHabrPost {
   /** Unix-секунды публикации (для совместимости с hoursSince). */
   createdUtc: number;
   thumbnailUrl: string | null;
+  /** HTML тела статьи (основной источник текстовой фактуры для source_materials). */
+  textHtml: string | null;
 }
 
 /** Параметры запроса к Хабру. */
@@ -48,6 +50,8 @@ export interface HabrFetchOptions {
 export interface HabrClient {
   /** Топ-публикации за окно времени с обогащением метриками из kek/v2. */
   fetchTopPosts(opts?: HabrFetchOptions): Promise<RawHabrPost[]>;
+  /** Метрики (и тело) конкретной статьи по id — для backfill старых тем. */
+  fetchMetrics?: (id: string) => Promise<HabrMetrics>;
 }
 
 /** Контракт клиента метрик — можно подменить в тестах, чтобы не дёргать kek/v2. */
@@ -63,6 +67,8 @@ export interface HabrMetrics {
   /** Первый хаб (категория) статьи; fallback — 'Хабр'. */
   source: string;
   createdUtc: number;
+  /** HTML тела статьи; `null`, если kek/v2 не отдал текст. */
+  textHtml: string | null;
 }
 
 /** Создаёт клиент Хабра: RSS + (по умолчанию) kek/v2-обогащение метриками. */
@@ -73,10 +79,10 @@ export function createHabrClient(
 ): HabrClient {
   const kek = metrics ?? createKekMetricsClient(httpGet, userAgent);
   return {
-    async fetchTopPosts({
-      limit = 5,
-      window = 'daily',
-    }: HabrFetchOptions = {}): Promise<RawHabrPost[]> {
+    fetchMetrics: async (id: string) => kek.fetchMetrics(id),
+    async fetchTopPosts({ limit = 5, window = 'daily' }: HabrFetchOptions = {}): Promise<
+      RawHabrPost[]
+    > {
       const rssUrl =
         `https://habr.com/ru/rss/articles/top/${encodeURIComponent(window)}/` +
         `?fl=ru&limit=${limit}`;
@@ -108,6 +114,7 @@ export function createHabrClient(
             thumbnailUrl: null,
             source: firstCategory(item.categories) ?? 'Хабр',
             createdUtc: parsePubDateToUnix(item.pubDate),
+            textHtml: null,
           };
         }
 
@@ -126,6 +133,7 @@ export function createHabrClient(
           postUrl: stripUtm(item.link),
           createdUtc: metrics.createdUtc,
           thumbnailUrl: metrics.thumbnailUrl,
+          textHtml: metrics.textHtml,
         });
       }
       return out;
@@ -134,10 +142,7 @@ export function createHabrClient(
 }
 
 /** Создаёт клиент метрик kek/v2. */
-export function createKekMetricsClient(
-  httpGet: HttpGet,
-  userAgent: string,
-): HabrMetricsClient {
+export function createKekMetricsClient(httpGet: HttpGet, userAgent: string): HabrMetricsClient {
   return {
     async fetchMetrics(id: string): Promise<HabrMetrics> {
       const url = `https://habr.com/kek/v2/articles/${encodeURIComponent(id)}/?fl=ru`;
@@ -151,7 +156,14 @@ export function createKekMetricsClient(
       const lead = body?.leadData;
       const firstHub = hubs[0];
       const hubTitle = firstHub && typeof firstHub.title === 'string' ? firstHub.title : 'Хабр';
-      const timePublished = typeof body?.timePublished === 'string' ? body.timePublished : undefined;
+      const timePublished =
+        typeof body?.timePublished === 'string' ? body.timePublished : undefined;
+      const textHtml =
+        typeof body?.textHtml === 'string'
+          ? body.textHtml
+          : typeof lead?.textHtml === 'string'
+            ? lead.textHtml
+            : null;
 
       return {
         upvotes: typeof stats?.votesCountPlus === 'number' ? stats.votesCountPlus : 0,
@@ -159,6 +171,7 @@ export function createKekMetricsClient(
         thumbnailUrl: typeof lead?.imageUrl === 'string' ? lead.imageUrl : null,
         source: hubTitle,
         createdUtc: parseIsoToUnix(timePublished),
+        textHtml,
       };
     },
   };
@@ -216,7 +229,7 @@ function firstCategory(cats: string[]): string | null {
 }
 
 /** id статьи — последнее число из guid/permalink `.../articles/{id}/`. */
-function extractArticleId(guid: string): string | null {
+export function extractArticleId(guid: string): string | null {
   const m = /\/articles\/(\d+)\/?/.exec(guid);
   return m ? (m[1] ?? null) : null;
 }
@@ -256,7 +269,8 @@ function stripUtm(url: string): string {
 
 interface HabrArticleResponse {
   timePublished?: unknown;
-  leadData?: { imageUrl?: unknown } | null;
+  textHtml?: unknown;
+  leadData?: { imageUrl?: unknown; textHtml?: unknown } | null;
   statistics?: {
     votesCountPlus?: unknown;
     commentsCount?: unknown;
