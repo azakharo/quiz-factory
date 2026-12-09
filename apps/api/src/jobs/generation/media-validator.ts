@@ -1,11 +1,16 @@
 /**
  * Проверка доступности медиа-URL (подэтап `validating_media`, Этап 5).
  *
- * Использует HEAD-запрос с таймаутом. Любая сетевая ошибка/таймаут/не-2xx
- * трактуется как «недоступно», чтобы пайплайн мог подставить fallback
- * (изображение из материалов темы) или null, а не падать целиком.
+ * Использует GET с заголовком `Range: bytes=0-0` и обрывает соединение сразу
+ * после получения заголовков: тело не скачивается.
  *
- * Транспорт вынесен в контракт `HttpHead` для DI в тестах.
+ * Почему не HEAD: часть CDN (например, habrastorage.org) на HEAD не отвечает
+ * или отвечает таймаутом, хотя обычный GET отдаёт 200. HEAD-проверка давала
+ * ложные «недоступно» и ломала fallback для картинок темы.
+ *
+ * Любая сетевая ошибка/таймаут/не-2xx трактуется как «недоступно», чтобы
+ * пайплайн мог подставить fallback (изображение из материалов темы) или null,
+ * а не падать целиком.
  */
 
 import type { MediaValidator } from './types.js';
@@ -15,18 +20,24 @@ export interface HttpResponseMeta {
   status: number;
 }
 
-export type HttpHead = (url: string) => Promise<HttpResponseMeta>;
+export type HttpProbe = (url: string) => Promise<HttpResponseMeta>;
 
-/** Таймаут HEAD-запроса: недоступный хост не должен вешать подэтап. */
-const HEAD_TIMEOUT_MS = 5_000;
+/** Таймаут запроса: недоступный хост не должен вешать подэтап. */
+const PROBE_TIMEOUT_MS = 5_000;
 
-/** Обёртка над fetch с методом HEAD. */
-export const globalFetchHead: HttpHead = async (url) => {
+/** Проверка доступности: GET заголовков без скачивания тела. */
+export const globalFetchProbe: HttpProbe = async (url) => {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), HEAD_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   timer.unref();
   try {
-    const res = await fetch(url, { method: 'HEAD', signal: controller.signal });
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { range: 'bytes=0-0' },
+      signal: controller.signal,
+    });
+    // fetch резолвится по заголовкам — тело не нужно, рвём поток.
+    controller.abort();
     return { ok: res.ok, status: res.status };
   } finally {
     clearTimeout(timer);
@@ -34,12 +45,12 @@ export const globalFetchHead: HttpHead = async (url) => {
 };
 
 /** Фабрика валидатора с подменяемым транспортом. */
-export function createMediaValidator(deps: { httpHead?: HttpHead } = {}): MediaValidator {
-  const httpHead = deps.httpHead ?? globalFetchHead;
+export function createMediaValidator(deps: { httpProbe?: HttpProbe } = {}): MediaValidator {
+  const httpProbe = deps.httpProbe ?? globalFetchProbe;
   return {
     async isAvailable(url: string): Promise<boolean> {
       try {
-        const res = await httpHead(url);
+        const res = await httpProbe(url);
         return res.ok;
       } catch {
         return false;

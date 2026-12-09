@@ -230,4 +230,31 @@ describe('runGenerationPipeline', () => {
     // Недоступное изображение заменено fallback-картинкой из материалов темы.
     expect(repo.mediaUpdates).toContainEqual({ id: 'question-1', mediaUrl: FALLBACK_IMAGE_URL });
   });
+
+  it('visual_guess: вопрос без mediaUrl получает fallback-картинку темы', async () => {
+    const repo = new FakeRepository();
+    const llm = createLlmSpy();
+
+    await runGenerationPipeline(
+      { repo, llm: llm.client, mediaValidator: availableMedia },
+      { ...job, format: 'visual_guess' },
+    );
+
+    // question-0 пришёл с mediaUrl=null → подставлен fallback из материалов темы.
+    expect(repo.mediaUpdates).toContainEqual({ id: 'question-0', mediaUrl: FALLBACK_IMAGE_URL });
+    // question-1 уже имеет доступный mediaUrl → не перезаписывается.
+    expect(repo.mediaUpdates.some((u) => u.id === 'question-1')).toBe(false);
+  });
+
+  it('не-media формат: вопрос без mediaUrl остаётся без картинки', async () => {
+    const repo = new FakeRepository();
+    const llm = createLlmSpy();
+
+    await runGenerationPipeline(
+      { repo, llm: llm.client, mediaValidator: availableMedia },
+      { ...job, format: 'fact_quiz' },
+    );
+
+    expect(repo.mediaUpdates.some((u) => u.id === 'question-0')).toBe(false);
+  });
 });

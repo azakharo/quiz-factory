@@ -84,7 +84,7 @@ export async function runGenerationPipeline(
     if (shouldRun('validating_media')) {
       currentStage = 'validating_media';
       await deps.repo.setStage(job.quizId, currentStage);
-      await validateMedia(deps, job.quizId, context.materials);
+      await validateMedia(deps, job.quizId, job.format, context.materials);
     }
 
     if (shouldRun('saving')) {
@@ -165,15 +165,22 @@ async function generateAndPersist(
 }
 
 /**
- * `validating_media`: проверяет доступность изображений и подменяет
- * недоступные на fallback-картинку из материалов темы (или на null).
+ * `validating_media`: гарантирует, что у вопросов валидный `media_url`.
+ *
+ *   - недоступный URL (404/сеть) заменяется fallback-картинкой темы или null;
+ *   - для `visual_guess` (механика media_guess) картинка обязательна: если
+ *     модель вернула null, вопрос получает fallback-картинку из материалов
+ *     темы. Без этого media_guess-опросник нарушает PRD §4.3 (угадывание по
+ *     изображению).
  */
 async function validateMedia(
   deps: GenerationDeps,
   quizId: string,
+  format: GenerationJobData['format'],
   materials: SourceMaterialSlot[],
 ): Promise<void> {
   const fallbackUrl = materials.find((m) => m.kind === 'image' && m.imageUrl)?.imageUrl ?? null;
+  const requiresMedia = format === 'visual_guess';
   const availability = new Map<string, boolean>();
   const isAvailable = async (url: string): Promise<boolean> => {
     const cached = availability.get(url);
@@ -182,17 +189,25 @@ async function validateMedia(
     availability.set(url, ok);
     return ok;
   };
+  const fallbackIfAvailable = async (currentUrl: string | null): Promise<string | null> => {
+    if (!fallbackUrl || fallbackUrl === currentUrl) return null;
+    return (await isAvailable(fallbackUrl)) ? fallbackUrl : null;
+  };
 
   const questions = await deps.repo.listUnverifiedMediaQuestions(quizId);
   for (const question of questions) {
-    if (!question.mediaUrl) continue;
-    if (await isAvailable(question.mediaUrl)) continue;
+    // media_guess без картинки: подставляем fallback темы.
+    if (!question.mediaUrl) {
+      if (!requiresMedia) continue;
+      const assigned = await fallbackIfAvailable(null);
+      if (assigned) {
+        await deps.repo.updateQuestionMedia(question.id, assigned);
+      }
+      continue;
+    }
 
-    const replacement =
-      fallbackUrl && fallbackUrl !== question.mediaUrl && (await isAvailable(fallbackUrl))
-        ? fallbackUrl
-        : null;
-    await deps.repo.updateQuestionMedia(question.id, replacement);
+    if (await isAvailable(question.mediaUrl)) continue;
+    await deps.repo.updateQuestionMedia(question.id, await fallbackIfAvailable(question.mediaUrl));
   }
 }
 
