@@ -27,6 +27,11 @@ export interface GenerationJobData {
    * Отсутствует при первичном запуске.
    */
   retryFromStage?: GenerationStage;
+  /**
+   * Перегенерация (Этап 6): генерируются только недостающие вопросы,
+   * `is_verified`-вопросы сохраняются как есть.
+   */
+  regenerate?: boolean;
 }
 
 /** Минимальные данные темы, нужные пайплайну. */

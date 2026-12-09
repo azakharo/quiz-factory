@@ -142,12 +142,24 @@ async function generateAndPersist(
   context: LoadedContext,
 ): Promise<number> {
   const verified = await deps.repo.listVerifiedQuestions(job.quizId);
+  // Перегенерация генерирует только недостающие вопросы: проверенные
+  // редактором вопросы не перезаписываются (ADR §3.3).
+  const questionsCount = job.regenerate
+    ? Math.max(0, DEFAULT_QUESTIONS_COUNT - verified.length)
+    : DEFAULT_QUESTIONS_COUNT;
+
+  if (questionsCount === 0) {
+    // Все вопросы уже подтверждены — генерировать нечего; убираем черновики.
+    await deps.repo.replaceUnverifiedQuestions(job.quizId, []);
+    return 0;
+  }
+
   const prompt = buildPrompt({
     format: job.format,
     topicTitle: context.topicTitle,
     sourceMaterials: context.materials,
     existingVerified: verified,
-    questionsCount: DEFAULT_QUESTIONS_COUNT,
+    questionsCount,
   });
 
   const { response, warnings } = await deps.llm.generate({

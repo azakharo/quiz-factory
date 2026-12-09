@@ -22,6 +22,7 @@ import {
   type NewQuestion,
   type Quiz,
   type QuizFormat,
+  type QuizStatus,
 } from '../../db/schema.js';
 import type { GenerationRepository, QuestionMediaRef, TopicRef } from './types.js';
 
@@ -172,4 +173,31 @@ export async function markQuizRetrying(quizId: string, stage: GenerationStage): 
       updatedAt: new Date(),
     })
     .where(eq(quizzes.id, quizId));
+}
+
+/**
+ * Переводит опросник в `generating` для полной перегенерации (Этап 6).
+ * `is_verified`-вопросы при этом не удаляются — их защищает пайплайн.
+ */
+export async function markQuizRegenerating(quizId: string): Promise<void> {
+  await db
+    .update(quizzes)
+    .set({
+      status: 'generating',
+      generationStage: 'fetching_context',
+      failedStage: null,
+      errorMessage: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(quizzes.id, quizId));
+}
+
+/** Меняет статус опросника в рамках жизненного цикла (Этап 6). */
+export async function updateQuizStatus(quizId: string, status: QuizStatus): Promise<Quiz | null> {
+  const rows = await db
+    .update(quizzes)
+    .set({ status, updatedAt: new Date() })
+    .where(eq(quizzes.id, quizId))
+    .returning();
+  return rows[0] ?? null;
 }

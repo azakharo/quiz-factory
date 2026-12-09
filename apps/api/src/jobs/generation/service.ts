@@ -11,6 +11,7 @@ import {
   drizzleGenerationRepository,
   getQuizById,
   insertGeneratingQuizzes,
+  markQuizRegenerating,
   markQuizRetrying,
 } from './repository.js';
 
@@ -76,4 +77,41 @@ export async function retryQuizGeneration(quizId: string): Promise<RetryQuizResu
 
   const updated = await getQuizById(quizId);
   return { kind: 'ok', quiz: updated ?? quiz };
+}
+
+export type RegenerateQuizResult =
+  | { kind: 'ok'; quiz: Quiz }
+  | { kind: 'not_found' }
+  | { kind: 'busy'; message: string };
+
+/**
+ * Полная перегенерация опросника (Этап 6, PRD §4.5).
+ *
+ * Ставит новую джобу с флагом `regenerate`: LLM генерирует только недостающие
+ * вопросы (за вычетом `is_verified`), а уже проверенные редактором вопросы
+ * остаются нетронутыми (ADR §3.3).
+ */
+export async function regenerateQuiz(quizId: string): Promise<RegenerateQuizResult> {
+  const quiz = await getQuizById(quizId);
+  if (!quiz) return { kind: 'not_found' };
+  if (quiz.status === 'generating') {
+    return { kind: 'busy', message: 'Quiz is already being generated' };
+  }
+
+  await markQuizRegenerating(quizId);
+  try {
+    await enqueueGenerationJob({
+      quizId,
+      topicId: quiz.topicId,
+      format: quiz.format,
+      regenerate: true,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await drizzleGenerationRepository.failQuiz(quizId, 'fetching_context', message);
+    throw err;
+  }
+
+  const updated = await getQuizById(quizId);
+  return { kind: 'ok', quiz: updated ?? { ...quiz, status: 'generating' } };
 }

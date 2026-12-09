@@ -137,6 +137,6 @@ npm run db:studio
 
 ## Этапы реализации
 
-Текущий статус: **Этап 5 — BullMQ-пайплайн генерации** завершён.
+Текущий статус: **Этап 6 — Редактирование и жизненный цикл** завершён.
 
-Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 6 (Редактирование и жизненный цикл).
+Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 7 (Плеер игрока и адаптация).

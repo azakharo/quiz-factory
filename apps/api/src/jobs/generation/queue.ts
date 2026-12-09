@@ -39,9 +39,11 @@ export function getGenerationQueue(): Queue<GenerationJobData> {
 
 /** Ставит джобу генерации одного формата. */
 export async function enqueueGenerationJob(data: GenerationJobData): Promise<void> {
-  const name = data.retryFromStage
-    ? `generate:${data.format}:retry:${data.retryFromStage}`
-    : `generate:${data.format}`;
+  const name = data.regenerate
+    ? `regenerate:${data.format}`
+    : data.retryFromStage
+      ? `generate:${data.format}:retry:${data.retryFromStage}`
+      : `generate:${data.format}`;
   await getGenerationQueue().add(name, data);
 }
 

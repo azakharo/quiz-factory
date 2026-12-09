@@ -87,6 +87,7 @@ class FakeRepository implements GenerationRepository {
   finalized = false;
   throwOnMediaUpdate = false;
   readonly mediaUpdates: { id: string; mediaUrl: string | null }[] = [];
+  verified: ExistingVerifiedQuestion[] = [];
 
   async getTopic(topicId: string): Promise<TopicRef | null> {
     return topicId === TOPIC_ID ? { id: TOPIC_ID, title: 'Dune' } : null;
@@ -97,7 +98,7 @@ class FakeRepository implements GenerationRepository {
   }
 
   async listVerifiedQuestions(): Promise<ExistingVerifiedQuestion[]> {
-    return [];
+    return this.verified;
   }
 
   async setStage(_quizId: string, stage: GenerationStage): Promise<void> {
@@ -131,11 +132,12 @@ class FakeRepository implements GenerationRepository {
   }
 }
 
-function createLlmSpy(): { client: LlmClient; calls: number } {
-  const state = { calls: 0 };
+function createLlmSpy(): { client: LlmClient; calls: number; lastUser: string } {
+  const state = { calls: 0, lastUser: '' };
   const client: LlmClient = {
     async generate(req) {
       state.calls++;
+      state.lastUser = req.user;
       return {
         response: { format: req.format, questions: generatedQuestions },
         warnings: [],
@@ -146,6 +148,9 @@ function createLlmSpy(): { client: LlmClient; calls: number } {
     client,
     get calls() {
       return state.calls;
+    },
+    get lastUser() {
+      return state.lastUser;
     },
   };
 }
@@ -256,5 +261,35 @@ describe('runGenerationPipeline', () => {
     );
 
     expect(repo.mediaUpdates.some((u) => u.id === 'question-0')).toBe(false);
+  });
+
+  it('regenerate запрашивает только недостающие вопросы (за вычетом is_verified)', async () => {
+    const repo = new FakeRepository();
+    repo.verified = [
+      {
+        text: 'Проверенный вопрос 1',
+        options: ['a', 'b'],
+        correctOption: 0,
+        archetypeWeights: null,
+        difficulty: 'easy',
+      },
+      {
+        text: 'Проверенный вопрос 2',
+        options: ['c', 'd'],
+        correctOption: 1,
+        archetypeWeights: null,
+        difficulty: 'medium',
+      },
+    ];
+    const llm = createLlmSpy();
+
+    await runGenerationPipeline(
+      { repo, llm: llm.client, mediaValidator: availableMedia },
+      { ...job, regenerate: true },
+    );
+
+    // DEFAULT_QUESTIONS_COUNT = 5, два вопроса уже подтверждены → запрос на 3.
+    expect(llm.lastUser).toContain('Сгенерируй 3 вопросов');
+    expect(llm.lastUser).toContain('Проверенный вопрос 1');
   });
 });

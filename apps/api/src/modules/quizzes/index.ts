@@ -1,24 +1,31 @@
 import type { FastifyInstance } from 'fastify';
 import { Type } from '@sinclair/typebox';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
-import { retryQuizGeneration } from '../../jobs/generation/service.js';
+import { regenerateQuiz, retryQuizGeneration } from '../../jobs/generation/service.js';
 import { QuizSchema, serializeQuiz } from './schema.js';
+import { changeQuizStatus } from './service.js';
+import type { EditorialQuizStatus } from './transitions.js';
 
 const ErrorShape = Type.Object({
   error: Type.Object({ code: Type.String(), message: Type.String() }),
 });
+
+const EditorialStatusSchema = Type.Union([
+  Type.Literal('draft'),
+  Type.Literal('in_review'),
+  Type.Literal('ready'),
+]);
 
 /**
  * Модуль `quizzes` — CRUD опросников, статусы, запуск генерации, retry,
  * regenerate (ADR §3.2, §4.5).
  *
  * Эндпоинты:
- *   POST   /topics/:id/quizzes   — регистрируется в модуле `topics`
- *   GET    /topics/:id/quizzes   — регистрируется в модуле `topics`
- *   POST   /quizzes/:id/retry    — здесь (Этап 5)
- *   GET    /quizzes/:id          — Этап 6/7
- *   PATCH  /quizzes/:id/status   — Этап 6
- *   POST   /quizzes/:id/regenerate — Этап 6
+ *   POST   /topics/:id/quizzes     — регистрируется в модуле `topics`
+ *   GET    /topics/:id/quizzes     — регистрируется в модуле `topics`
+ *   POST   /quizzes/:id/retry      — здесь (Этап 5)
+ *   PATCH  /quizzes/:id/status     — здесь (Этап 6)
+ *   POST   /quizzes/:id/regenerate — здесь (Этап 6)
  */
 export async function quizzesModule(app: FastifyInstance): Promise<void> {
   await app.register(
@@ -51,6 +58,68 @@ export async function quizzesModule(app: FastifyInstance): Promise<void> {
               .send({ error: { code: 'NOT_RETRYABLE', message: result.message } });
           }
           return serializeQuiz(result.quiz);
+        },
+      );
+
+      // PATCH /quizzes/:id/status — переход по жизненному циклу (PRD §4.5).
+      r.patch(
+        '/:id/status',
+        {
+          schema: {
+            params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+            body: Type.Object({ status: EditorialStatusSchema }),
+            response: {
+              200: QuizSchema,
+              404: ErrorShape,
+              409: ErrorShape,
+            },
+          },
+        },
+        async (req, reply) => {
+          const result = await changeQuizStatus(
+            req.params.id,
+            req.body.status as EditorialQuizStatus,
+          );
+          if (result.kind === 'not_found') {
+            return reply
+              .status(404)
+              .send({ error: { code: 'NOT_FOUND', message: 'Quiz not found' } });
+          }
+          if (result.kind === 'invalid_transition') {
+            return reply
+              .status(409)
+              .send({ error: { code: 'INVALID_TRANSITION', message: result.message } });
+          }
+          return serializeQuiz(result.quiz);
+        },
+      );
+
+      // POST /quizzes/:id/regenerate — перегенерация без потери is_verified.
+      r.post(
+        '/:id/regenerate',
+        {
+          schema: {
+            params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+            response: {
+              202: QuizSchema,
+              404: ErrorShape,
+              409: ErrorShape,
+            },
+          },
+        },
+        async (req, reply) => {
+          const result = await regenerateQuiz(req.params.id);
+          if (result.kind === 'not_found') {
+            return reply
+              .status(404)
+              .send({ error: { code: 'NOT_FOUND', message: 'Quiz not found' } });
+          }
+          if (result.kind === 'busy') {
+            return reply
+              .status(409)
+              .send({ error: { code: 'QUIZ_BUSY', message: result.message } });
+          }
+          return reply.status(202).send(serializeQuiz(result.quiz));
         },
       );
     },
