@@ -174,13 +174,13 @@
 - [x] Автоматический вывод параметров из правок редактора (эвристика: редактор сокращает длинные вопросы → снижение `max_question_length`) → событие в `adaptation_logs` с `reason="auto"`.
 - [x] Эндпоинт `GET /adaptation/logs` — журнал изменений для отображения «как это повлияло на систему» (PRD §4.6).
 
-### Этап 9 — Frontend: каркас (0.5–1 день)
+### Этап 9 — Frontend: каркас (0.5–1 день) ✅
 
-- [ ] Vite + React + TypeScript, Tailwind, Lucide Icons.
-- [ ] Настроить TanStack Query (клиент, devtools, defaults: staleTime/refetch для поллинга).
-- [ ] Типизированный API-клиент в `src/api/`: конвертация `Date ↔ string` только на границе API (правило react_rules.md).
-- [ ] Роутинг (React Router): `/studio/*` (Студия) и `/play/*` (Плеер) — чёткое визуальное разделение (PRD §5).
-- [ ] Базовый layout, адаптивная сетка (desktop/mobile).
+- [x] Vite + React + TypeScript, Tailwind, Lucide Icons.
+- [x] Настроить TanStack Query (клиент, devtools, defaults: staleTime/refetch для поллинга).
+- [x] Типизированный API-клиент в `src/api/`: конвертация `Date ↔ string` только на границе API (правило react_rules.md).
+- [x] Роутинг (React Router): `/studio/*` (Студия) и `/play/*` (Плеер) — чёткое визуальное разделение (PRD §5).
+- [x] Базовый layout, адаптивная сетка (desktop/mobile).
 
 ### Этап 10 — Frontend: Студия редактора (2–2.5 дня)
 

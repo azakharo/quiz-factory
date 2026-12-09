@@ -1,0 +1,75 @@
+@import 'tailwindcss';
+
+/**
+ * Тема оболочки «Фабрики опросников» (Этап 9).
+ *
+ * Визуальный язык: наборная комната — бумажная основа, чернильный текст,
+ * один синий акцент, острые углы и жёсткие смещения вместо мягких теней.
+ * Все значения объявлены токенами, чтобы этапы 10–11 не хардкодили цвета.
+ */
+@theme {
+  --font-sans: 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Bitter', Georgia, 'Times New Roman', serif;
+
+  /* Основные поверхности: бумага и белый лист. */
+  --color-paper: oklch(97% 0.006 241.2);
+  --color-surface: oklch(100% 0 0);
+
+  /* Чернила и производные уровни контраста (не ниже 60%). */
+  --color-ink: oklch(19.4% 0.0305 231.9);
+  --color-line: oklch(19.4% 0.0305 231.9 / 0.16);
+  --color-line-strong: oklch(19.4% 0.0305 231.9 / 0.34);
+
+  /* Акцент: Baltic Blue и его соседи из той же палитры. */
+  --color-accent: oklch(47.9% 0.1091 239.6);
+  --color-dusk: oklch(51.1% 0.1196 241.2);
+  --color-yale: oklch(40.1% 0.0919 240.1);
+  --color-deep: oklch(26% 0.0557 239.7);
+
+  /* Заливка тихих областей: Yale Blue 8% поверх бумаги. */
+  --color-well: oklch(40.1% 0.0919 240.1 / 0.08);
+
+  /* Единственный функциональный цвет вне палитры — состояние сбоя. */
+  --color-alert: oklch(52% 0.17 27);
+
+  --radius-control: 2px;
+  --radius-panel: 4px;
+}
+
+@layer base {
+  /* Цвет режима: Студия — Baltic Blue, Плеер — Deep Space Blue. */
+  [data-mode='studio'] {
+    --mode-color: var(--color-accent);
+  }
+
+  [data-mode='player'] {
+    --mode-color: var(--color-deep);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    min-height: 100dvh;
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-paper);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}

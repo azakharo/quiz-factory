@@ -79,9 +79,10 @@ Backend и frontend запускаются нативно (HMR) на хосте:
 npm run dev
 ```
 
-> **Примечание:** Backend API (Fastify) реализован на Этапе 2 и запускается
-> через `npm run dev` (tsx watch) на порту `API_PORT` (по умолчанию 4000).
-> Точка входа фронтенда (Vite) подключается на Этапе 9.
+> **Примечание:** Backend API (Fastify) запускается через `npm run dev`
+> (tsx watch) на порту `API_PORT` (по умолчанию 4000). Frontend (Vite)
+> поднимается на `WEB_PORT` (по умолчанию 5173) и проксирует `/api` на API.
+> Студия: `http://localhost:5173/studio/topics`, плеер: `http://localhost:5173/play`.
 
 ### 6. База данных (Drizzle ORM)
 
@@ -137,6 +138,6 @@ npm run db:studio
 
 ## Этапы реализации
 
-Текущий статус: **Этап 8 — Адаптация редактора (System Profile)** завершён.
+Текущий статус: **Этап 9 — Frontend: каркас** завершён.
 
-Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 9 (Frontend: каркас).
+Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 10 (Студия редактора).
