@@ -115,19 +115,19 @@
   - `GET /topics/:id/materials` — собранные материалы.
 - [x] Тесты: мок-Reddit/Wikipedia, проверка формулы и кэш-фоллбэка.
 
-### Этап 4 — LLM-уровень (OpenRouter) (1–1.5 дня)
+### Этап 4 — LLM-уровень (OpenRouter) (1–1.5 дня) ✅
 
-- [ ] Клиент OpenRouter с поддержкой Structured Outputs / JSON Schema.
-- [ ] Конфигурация модели (`OPENROUTER_MODEL`, timeout, retries).
-- [ ] Промпт-билдеры для 5 форматов:
+- [x] Клиент OpenRouter с поддержкой Structured Outputs / JSON Schema.
+- [x] Конфигурация модели (`OPENROUTER_MODEL`, timeout, retries).
+- [x] Промпт-билдеры для 5 форматов:
   1. `fact_quiz` — викторина на факты.
   2. `visual_guess` — медиа-угадайка (использует изображение из Wikimedia).
   3. `true_false` — правда/миф.
   4. `deep_lore` — глубокие детали.
   5. `archetype_test` — личностный тест с весами архетипов.
-- [ ] Передача в промпт блоков `source_materials` с их `id`; требование от LLM вернуть `sourceMaterialId` и `sourceQuote` на каждый вопрос.
-- [ ] Валидация ответа LLM по JSON Schema (типы, наличие sourceId, число вопросов, непустые опции).
-- [ ] Поддержка инъекции `is_verified`-вопросов в промпт как «уже существующие (не дублировать)» для перегенерации.
+- [x] Передача в промпт блоков `source_materials` с их `id`; требование от LLM вернуть `sourceMaterialId` и `sourceQuote` на каждый вопрос.
+- [x] Валидация ответа LLM по JSON Schema (типы, наличие sourceId, число вопросов, непустые опции).
+- [x] Поддержка инъекции `is_verified`-вопросов в промпт как «уже существующие (не дублировать)» для перегенерации.
 
 ### Этап 5 — BullMQ-пайплайн генерации (1.5–2 дня)
 

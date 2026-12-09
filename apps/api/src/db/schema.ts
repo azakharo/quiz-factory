@@ -230,6 +230,15 @@ export const adaptationLogsRelations = relations(adaptationLogs, ({ one }) => ({
 // Типы
 // ──────────────────────────────────────────────────────────────────────────
 
+/** Значения enum'ов — удобные union-типы для использования в модулях (без
+ *  обращения к `typeof xxxEnum.enumValues[number]` в каждом месте). */
+export type QuizFormat = (typeof quizFormatEnum.enumValues)[number];
+export type QuizMechanic = (typeof quizMechanicEnum.enumValues)[number];
+export type QuizStatus = (typeof quizStatusEnum.enumValues)[number];
+export type GenerationStage = (typeof generationStageEnum.enumValues)[number];
+export type SourceMaterialKind = (typeof sourceMaterialKindEnum.enumValues)[number];
+export type Difficulty = (typeof difficultyEnum.enumValues)[number];
+
 export type Topic = typeof topics.$inferSelect;
 export type NewTopic = typeof topics.$inferInsert;
 
