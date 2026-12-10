@@ -40,7 +40,6 @@ coverage/
 .cache/
 *.pid
 *.seed
-artifacts/
 .playwright-mcp/
 
 # Локальные CA-сертификаты для TLS-инспектирующих прокси (см. docker-compose.ca.yml)
