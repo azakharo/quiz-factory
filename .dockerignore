@@ -1,0 +1,38 @@
+# Контекст сборки исключений: в образы попадает только код и манифесты.
+# Секреты (.env*) и артефакты разработки в контекст не попадают.
+
+.git
+.gitignore
+.dockerignore
+node_modules
+**/node_modules
+
+# Сборки
+dist
+**/dist
+build
+**/build
+*.tsbuildinfo
+coverage
+artifacts
+.kombai
+
+# Окружение и секреты
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Логи и кеши
+logs
+*.log
+.cache
+
+# Прочее
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+doc
+README.md
+opencode.jsonc

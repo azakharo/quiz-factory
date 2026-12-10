@@ -22,11 +22,17 @@
 02-quiz-factory/
 ├─ apps/
 │  ├─ api/      # Backend (Fastify + Drizzle + BullMQ)
+│  │  ├─ Dockerfile             # прод-образ API (multi-stage)
+│  │  └─ docker-entrypoint.sh   # миграции + seed + запуск сервера
 │  └─ web/      # Frontend (Vite + React + Tailwind)
+│     ├─ Dockerfile             # прод-образ: Vite build -> Nginx
+│     └─ nginx.conf             # статика + проксирование /api
 ├─ packages/
 │  └─ shared/   # Общие типы API contract
-├─ doc/         # спецификации и план
+├─ doc/         # спецификации, план, инструкция по деплою
 ├─ docker-compose.dev.yml   # postgres + redis (локальная разработка)
+├─ docker-compose.yml       # продакшен: postgres, redis, api, web
+├─ docker-compose.ca.yml    # опциональный override для TLS-инспектирующих прокси
 └─ package.json             # npm workspaces
 ```
 
@@ -130,20 +136,46 @@ npm run db:studio
 
 ---
 
+## Продакшен (Docker Compose)
+
+Полный стек из 4 сервисов (`postgres`, `redis`, `api`, `web`) собирается в образы
+и запускается одной командой:
+
+```bash
+cp .env.production.example .env.production   # заполнить секреты
+npm run prod:up                              # сборка + запуск -> http://localhost:8080
+```
+
+- `api` при старте применяет миграции Drizzle и (при `SEED_ON_START=true`)
+  наполняет БД seed-данными — после установки сразу есть темы для демонстрации.
+- `web` (Nginx) раздаёт статику Vite и проксирует `/api` на сервис `api`.
+- БД и Redis наружу не публикуются (только внутри docker-сети).
+
+Подробная инструкция по деплою на VPS (TLS, reverse proxy, бэкапы, обновления,
+TLS-инспектирующие прокси): [`doc/deployment.md`](./doc/deployment.md).
+
+---
+
 ## Скрипты
 
-| Команда                | Описание                               |
-| ---------------------- | -------------------------------------- |
-| `npm run infra:up`     | Поднять postgres + redis в Docker      |
-| `npm run infra:down`   | Остановить контейнеры                  |
-| `npm run infra:logs`   | Логи контейнеров                       |
-| `npm install`          | Установить зависимости всех workspaces |
-| `npm run dev`          | Запустить dev-серверы всех workspaces  |
-| `npm run build`        | Сборка всех workspaces                 |
-| `npm run typecheck`    | Проверка типов во всех workspaces      |
-| `npm run lint`         | ESLint по всему репозиторию            |
-| `npm run format`       | Prettier форматирование                |
-| `npm run format:check` | Проверка форматирования Prettier       |
+| Команда                | Описание                                |
+| ---------------------- | --------------------------------------- |
+| `npm run infra:up`     | Поднять postgres + redis в Docker       |
+| `npm run infra:down`   | Остановить контейнеры                   |
+| `npm run infra:logs`   | Логи контейнеров                        |
+| `npm install`          | Установить зависимости всех workspaces  |
+| `npm run dev`          | Запустить dev-серверы всех workspaces   |
+| `npm run build`        | Сборка всех workspaces                  |
+| `npm run typecheck`    | Проверка типов во всех workspaces       |
+| `npm run lint`         | ESLint по всему репозиторию             |
+| `npm run format`       | Prettier форматирование                 |
+| `npm run format:check` | Проверка форматирования Prettier        |
+| `npm run prod:up`      | Собрать и запустить прод-стек (compose) |
+| `npm run prod:up:ca`   | То же + локальный CA (TLS-инспекция)    |
+| `npm run prod:build`   | Только сборка прод-образов              |
+| `npm run prod:down`    | Остановить прод-стек                    |
+| `npm run prod:ps`      | Статус прод-контейнеров                 |
+| `npm run prod:logs`    | Логи прод-стека                         |
 
 ### Команды БД (в `apps/api`)
 
@@ -158,6 +190,6 @@ npm run db:studio
 
 ## Этапы реализации
 
-Текущий статус: **Этап 12 — Интеграция и приёмка** завершён.
+Текущий статус: **Этап 13 — Продакшен-конфигурация** завершён.
 
-Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 13 (Продакшен-конфигурация).
+Все этапы плана выполнены — [`doc/implementation-plan.md`](./doc/implementation-plan.md).

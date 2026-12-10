@@ -13,6 +13,7 @@ build/
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # Logs
 logs/
@@ -40,5 +41,9 @@ coverage/
 *.pid
 *.seed
 artifacts/
+.playwright-mcp/
+
+# Локальные CA-сертификаты для TLS-инспектирующих прокси (см. docker-compose.ca.yml)
+certs/
 
 .kombai/

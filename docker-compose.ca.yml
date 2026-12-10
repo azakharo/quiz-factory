@@ -1,0 +1,22 @@
+# Опциональный override для docker-compose.yml (Этап 13).
+#
+# Нужен, если контейнеры работают за TLS-инспектирующим прокси (корпоративный
+# VPN, антивирус с MITM-сертификатом). В этом случае `fetch` к LLM-провайдеру
+# падает с `SELF_SIGNED_CERT_IN_CHAIN`: Node в контейнере не доверяет
+# подменяющему корневому сертификату.
+#
+# Порядок действий:
+#   1. Положите корневой сертификат прокси в `certs/extra-ca.pem` (PEM-формат).
+#   2. Запустите compose с этим override:
+#      docker compose --env-file .env.production \
+#        -f docker-compose.yml -f docker-compose.ca.yml up -d
+#
+# Файл `certs/` в git не попадает (см. .gitignore). На обычном VPS без
+# TLS-инспекции этот override не нужен.
+
+services:
+  api:
+    environment:
+      NODE_EXTRA_CA_CERTS: /certs/extra-ca.pem
+    volumes:
+      - ./certs/extra-ca.pem:/certs/extra-ca.pem:ro

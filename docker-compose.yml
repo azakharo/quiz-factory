@@ -1,0 +1,97 @@
+# Продакшен-конфигурация «Фабрики опросников» (Этап 13).
+# 4 сервиса: postgres, redis, api (Fastify + BullMQ worker), web (Nginx + статика).
+#
+# Запуск (секреты и параметры берутся из .env.production, см. .env.production.example):
+#   docker compose --env-file .env.production -f docker-compose.yml up -d --build
+#
+# Остановка:
+#   docker compose --env-file .env.production -f docker-compose.yml down
+#
+# Локальная проверка на Docker Desktop — тот же сценарий; приложение на http://localhost:8080.
+# Инструкция для VPS: doc/deployment.md. Dev-инфраструктура: docker-compose.dev.yml.
+
+name: quiz-factory-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-quiz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env.production}
+      POSTGRES_DB: ${POSTGRES_DB:-quiz_factory}
+    volumes:
+      - quiz_factory_prod_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-quiz} -d ${POSTGRES_DB:-quiz_factory}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - backend
+    # Порт наружу не публикуется: БД доступна только внутри docker-сети.
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - quiz_factory_prod_redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - backend
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: ${API_PORT:-4000}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-quiz}:${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env.production}@postgres:5432/${POSTGRES_DB:-quiz_factory}
+      REDIS_URL: redis://redis:6379
+      SEED_ON_START: ${SEED_ON_START:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend
+      - frontend
+    # Применяет миграции и запускает сервер (см. apps/api/docker-entrypoint.sh).
+    # Наружу порт не публикуется: доступ только через Nginx сервиса `web`.
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    restart: unless-stopped
+    ports:
+      - '${WEB_PORT:-8080}:80'
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - frontend
+
+networks:
+  # frontend — web <-> api; backend — api <-> postgres/redis.
+  frontend:
+  backend:
+
+volumes:
+  quiz_factory_prod_pgdata:
+  quiz_factory_prod_redisdata:

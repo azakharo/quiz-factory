@@ -17,7 +17,13 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "infra:up": "docker compose -f docker-compose.dev.yml up -d",
     "infra:down": "docker compose -f docker-compose.dev.yml down",
-    "infra:logs": "docker compose -f docker-compose.dev.yml logs -f"
+    "infra:logs": "docker compose -f docker-compose.dev.yml logs -f",
+    "prod:build": "docker compose --env-file .env.production -f docker-compose.yml build",
+    "prod:up": "docker compose --env-file .env.production -f docker-compose.yml up -d --build",
+    "prod:up:ca": "docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ca.yml up -d --build",
+    "prod:down": "docker compose --env-file .env.production -f docker-compose.yml down",
+    "prod:logs": "docker compose --env-file .env.production -f docker-compose.yml logs -f",
+    "prod:ps": "docker compose --env-file .env.production -f docker-compose.yml ps"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
