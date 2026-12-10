@@ -9,7 +9,7 @@ import { ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/cn';
 
 const CONTROL_CLASSES =
-  'w-full rounded-control border bg-surface px-3 text-[14px] leading-6 text-ink transition-colors placeholder:text-ink/35 disabled:cursor-not-allowed disabled:border-dashed disabled:bg-transparent disabled:text-ink/45';
+  'w-full min-w-0 rounded-control border bg-surface px-3 text-[14px] leading-6 text-ink transition-colors placeholder:text-ink/35 disabled:cursor-not-allowed disabled:border-dashed disabled:bg-transparent disabled:text-ink/45';
 
 interface FieldProps {
   label: string;

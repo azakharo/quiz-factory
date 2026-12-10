@@ -158,23 +158,31 @@ export const QuestionForm: FC<QuestionFormProps> = ({ question, mechanic, onDirt
           <ul className="mt-2 space-y-2">
             {draft.options.map((option, index) => {
               const weights = question.archetypeWeights?.[index];
+              const weightEntries = weights
+                ? Object.entries(weights).sort(([, left], [, right]) => right - left)
+                : [];
 
               return (
-                <li key={index} className="flex items-center gap-2">
-                  {isPersonality ? (
-                    <span className="w-5 shrink-0 font-display text-[13px] leading-none text-ink/50">
-                      {index + 1}
-                    </span>
-                  ) : (
-                    <input
-                      type="radio"
-                      name={`correct-${question.id}`}
-                      aria-label={`Правильный ответ: вариант ${index + 1}`}
-                      checked={draft.correctOption === index}
-                      onChange={() => patchDraft({ correctOption: index })}
-                      className="h-4 w-4 shrink-0 accent-accent"
-                    />
-                  )}
+                <li
+                  key={index}
+                  className="grid grid-cols-[28px_minmax(0,1fr)_32px] items-center gap-x-2"
+                >
+                  <span className="col-start-1 row-start-1 flex items-center justify-center">
+                    {isPersonality ? (
+                      <span className="font-display text-[13px] leading-none text-ink/50">
+                        {index + 1}
+                      </span>
+                    ) : (
+                      <input
+                        type="radio"
+                        name={`correct-${question.id}`}
+                        aria-label={`Правильный ответ: вариант ${index + 1}`}
+                        checked={draft.correctOption === index}
+                        onChange={() => patchDraft({ correctOption: index })}
+                        className="h-4 w-4 accent-accent"
+                      />
+                    )}
+                  </span>
 
                   <TextInput
                     id={`${question.id}-option-${index}`}
@@ -182,12 +190,14 @@ export const QuestionForm: FC<QuestionFormProps> = ({ question, mechanic, onDirt
                     value={option}
                     invalid={Boolean(errors.options)}
                     aria-describedby={errors.options ? 'question-options-error' : undefined}
+                    className="col-start-2 row-start-1 min-w-0"
                     onChange={(event) => updateOption(index, event.target.value)}
                   />
 
                   <Button
                     size="sm"
                     variant="ghost"
+                    className="col-start-3 row-start-1 justify-self-end"
                     aria-label={`Удалить вариант ${index + 1}`}
                     disabled={isPersonality || draft.options.length <= MIN_OPTIONS}
                     onClick={() => removeOption(index)}
@@ -195,12 +205,18 @@ export const QuestionForm: FC<QuestionFormProps> = ({ question, mechanic, onDirt
                     <Trash2 size={15} strokeWidth={1.5} aria-hidden />
                   </Button>
 
-                  {isPersonality && weights ? (
-                    <span className="hidden shrink-0 text-[12.5px] leading-none text-ink/50 sm:block">
-                      {Object.entries(weights)
-                        .map(([name, weight]) => `${name} +${weight}`)
-                        .join(', ')}
-                    </span>
+                  {weightEntries.length > 0 ? (
+                    <div className="col-span-2 col-start-2 row-start-2 mt-1 flex flex-wrap items-center gap-1">
+                      {weightEntries.map(([name, weight]) => (
+                        <span
+                          key={name}
+                          className="inline-flex items-baseline gap-1 rounded-control border border-line bg-well px-1.5 py-[3px] text-[12px] leading-none text-ink/70"
+                        >
+                          {name}
+                          <span className="font-display tabular-nums text-ink">{`+${weight}`}</span>
+                        </span>
+                      ))}
+                    </div>
                   ) : null}
                 </li>
               );

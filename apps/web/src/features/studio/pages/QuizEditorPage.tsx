@@ -198,7 +198,7 @@ export const QuizEditorPage: FC = () => {
       ) : null}
 
       {questions.length > 0 && !isGenerating ? (
-        <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[220px_minmax(0,1fr)]">
+        <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[200px_minmax(0,1fr)]">
           <QuestionQueue
             questions={questions}
             selectedQuestionId={selectedQuestionId}
@@ -207,7 +207,7 @@ export const QuizEditorPage: FC = () => {
           />
 
           <div className="min-w-0">
-            <div className="grid min-w-0 grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="grid min-w-0 grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,1fr)_288px]">
               <div className="min-w-0">
                 {selectedQuestion && quiz ? (
                   <QuestionForm

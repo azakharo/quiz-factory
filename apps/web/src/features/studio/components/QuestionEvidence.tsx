@@ -33,7 +33,7 @@ export const QuestionEvidence: FC<QuestionEvidenceProps> = ({ question, material
       <p className="bg-well px-3 py-3 text-[13px] leading-relaxed text-ink/55">Цитата отсутствует</p>
     )}
 
-    <dl className="mt-4 grid grid-cols-[116px_minmax(0,1fr)] gap-y-2 text-[13px] leading-snug">
+    <dl className="mt-4 grid grid-cols-[104px_minmax(0,1fr)] gap-y-2 text-[13px] leading-snug">
       <dt className="text-ink/60">Сложность</dt>
       <dd>{DIFFICULTY_LABELS[question.difficulty]}</dd>
 

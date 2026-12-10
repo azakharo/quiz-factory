@@ -3,7 +3,7 @@ import { Skeleton } from '../../../components/ui/Skeleton';
 
 /** Скелетон редактора: колонка очереди и форма вопроса той же геометрии. */
 export const QuizEditorSkeleton: FC = () => (
-  <div aria-hidden className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[220px_minmax(0,1fr)]">
+  <div aria-hidden className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[200px_minmax(0,1fr)]">
     <div className="hidden space-y-3 xl:block">
       {Array.from({ length: 6 }, (_, index) => (
         <div key={index} className="space-y-2 border-b border-line pb-3">
