@@ -39,5 +39,6 @@ coverage/
 .cache/
 *.pid
 *.seed
+artifacts/
 
 .kombai/
