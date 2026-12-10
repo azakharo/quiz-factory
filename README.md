@@ -99,15 +99,18 @@ npm install
 
 ### 5. Запуск приложения
 
-Backend и frontend запускаются нативно (HMR) на хосте:
+Backend и frontend запускаются нативно (HMR) на хосте одной командой:
 
 ```bash
 npm run dev
 ```
 
-> **Примечание:** Backend API (Fastify) запускается через `npm run dev`
-> (tsx watch) на порту `API_PORT` (по умолчанию 4000). Frontend (Vite)
-> поднимается на `WEB_PORT` (по умолчанию 5173) и проксирует `/api` на API.
+> **Примечание:** корневой скрипт вызывает `concurrently` и поднимает **оба**
+> dev-сервера параллельно. Backend API (Fastify) работает через `tsx watch` на
+> порту `API_PORT` (по умолчанию 4000), Frontend (Vite) — на `WEB_PORT`
+> (по умолчанию 5173) и проксирует `/api` на API. Ctrl+C останавливает оба процесса.
+> Если нужен только один сервис, используйте
+> `npm run dev -w @quiz-factory/api` или `npm run dev -w @quiz-factory/web`.
 > Студия: `http://localhost:5173/studio/topics`, плеер: `http://localhost:5173/play`.
 
 ### 6. База данных (Drizzle ORM)
@@ -158,24 +161,24 @@ TLS-инспектирующие прокси): [`doc/deployment.md`](./doc/depl
 
 ## Скрипты
 
-| Команда                | Описание                                |
-| ---------------------- | --------------------------------------- |
-| `npm run infra:up`     | Поднять postgres + redis в Docker       |
-| `npm run infra:down`   | Остановить контейнеры                   |
-| `npm run infra:logs`   | Логи контейнеров                        |
-| `npm install`          | Установить зависимости всех workspaces  |
-| `npm run dev`          | Запустить dev-серверы всех workspaces   |
-| `npm run build`        | Сборка всех workspaces                  |
-| `npm run typecheck`    | Проверка типов во всех workspaces       |
-| `npm run lint`         | ESLint по всему репозиторию             |
-| `npm run format`       | Prettier форматирование                 |
-| `npm run format:check` | Проверка форматирования Prettier        |
-| `npm run prod:up`      | Собрать и запустить прод-стек (compose) |
-| `npm run prod:up:ca`   | То же + локальный CA (TLS-инспекция)    |
-| `npm run prod:build`   | Только сборка прод-образов              |
-| `npm run prod:down`    | Остановить прод-стек                    |
-| `npm run prod:ps`      | Статус прод-контейнеров                 |
-| `npm run prod:logs`    | Логи прод-стека                         |
+| Команда                | Описание                                      |
+| ---------------------- | --------------------------------------------- |
+| `npm run infra:up`     | Поднять postgres + redis в Docker             |
+| `npm run infra:down`   | Остановить контейнеры                         |
+| `npm run infra:logs`   | Логи контейнеров                              |
+| `npm install`          | Установить зависимости всех workspaces        |
+| `npm run dev`          | Backend и frontend параллельно (concurrently) |
+| `npm run build`        | Сборка всех workspaces                        |
+| `npm run typecheck`    | Проверка типов во всех workspaces             |
+| `npm run lint`         | ESLint по всему репозиторию                   |
+| `npm run format`       | Prettier форматирование                       |
+| `npm run format:check` | Проверка форматирования Prettier              |
+| `npm run prod:up`      | Собрать и запустить прод-стек (compose)       |
+| `npm run prod:up:ca`   | То же + локальный CA (TLS-инспекция)          |
+| `npm run prod:build`   | Только сборка прод-образов                    |
+| `npm run prod:down`    | Остановить прод-стек                          |
+| `npm run prod:ps`      | Статус прод-контейнеров                       |
+| `npm run prod:logs`    | Логи прод-стека                               |
 
 ### Команды БД (в `apps/api`)
 

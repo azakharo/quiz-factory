@@ -42,8 +42,12 @@ directory. Notable scaffolding vs. real-code mismatches to expect:
   `moduleResolution: NodeNext`; `apps/web` inherits bundler-style
   resolution (`moduleResolution: Bundler`) from `tsconfig.base.json`.
   This asymmetry is intentional.
-- Root scripts fan out with `--workspaces --if-present`; a workspace
-  lacking a given script is skipped silently.
+- Most root scripts (`build`, `typecheck`, `test`) fan out with
+  `--workspaces --if-present`; a workspace lacking a given script is
+  skipped silently. `npm run dev` is the exception: it runs both dev
+  servers in parallel via root-level `concurrently`, because
+  `--workspaces` executes sequentially and the first long-running
+  server would block the second.
 - DB commands exist **only in `apps/api/package.json`** — must run from
   `apps/api`, not the repo root. (README documents the commands; the
   "run from `apps/api`" requirement is the gotcha.)
