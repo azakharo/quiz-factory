@@ -1,14 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { Type } from '@sinclair/typebox';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
-import {
-  getTopicById,
-  listMaterialsByTopic,
-  listTopics,
-  type TopicWithPopularity,
-} from './discovery/repository.js';
+import { getTopicById, listMaterialsByTopic, listTopics } from './discovery/repository.js';
 import { createDiscoveryService, type RefreshResult } from './discovery/service.js';
 import { QuizSchema, serializeQuiz } from '../quizzes/schema.js';
+import { serializeTopic, TopicSchema } from './schema.js';
 import { createQuizzesForTopic } from '../../jobs/generation/service.js';
 import { listQuizzesByTopic } from '../../jobs/generation/repository.js';
 
@@ -25,20 +21,6 @@ import { listQuizzesByTopic } from '../../jobs/generation/repository.js';
  * source_materials делегирует сюда — отдельный модуль зарезервирован для
  * будущих операций над материалами).
  */
-
-const TopicSchema = Type.Object({
-  id: Type.String({ format: 'uuid' }),
-  title: Type.String(),
-  source: Type.String(),
-  upvotes: Type.Integer(),
-  comments: Type.Integer(),
-  postUrl: Type.String(),
-  hoursAgo: Type.Integer(),
-  trendScore: Type.Integer(),
-  imageUrl: Type.Union([Type.String(), Type.Null()]),
-  discoveredAt: Type.String({ format: 'date-time' }),
-  popularityExplanation: Type.String(),
-});
 
 const MaterialSchema = Type.Object({
   id: Type.String({ format: 'uuid' }),
@@ -172,20 +154,3 @@ export async function topicsModule(app: FastifyInstance): Promise<void> {
 const ErrorShape = Type.Object({
   error: Type.Object({ code: Type.String(), message: Type.String() }),
 });
-
-/** Сериализация темы в JSON-совместимый вид (Date → ISO string). */
-function serializeTopic(t: TopicWithPopularity) {
-  return {
-    id: t.id,
-    title: t.title,
-    source: t.source,
-    upvotes: t.upvotes,
-    comments: t.comments,
-    postUrl: t.postUrl,
-    hoursAgo: t.hoursAgo,
-    trendScore: t.trendScore,
-    imageUrl: t.imageUrl,
-    discoveredAt: t.discoveredAt.toISOString(),
-    popularityExplanation: t.popularityExplanation,
-  };
-}

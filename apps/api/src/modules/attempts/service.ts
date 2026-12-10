@@ -64,6 +64,7 @@ export interface AnswerFeedback {
 export type StartAttemptResult =
   | { kind: 'ok'; attempt: QuizAttempt; quiz: Quiz; questions: Question[] }
   | { kind: 'quiz_not_found' }
+  | { kind: 'quiz_not_ready' }
   | { kind: 'no_questions' };
 
 export type SubmitAnswerResult =
@@ -93,6 +94,9 @@ export function createAttemptsService(repo: AttemptsRepository): AttemptsService
     async startAttempt(quizId) {
       const quiz = await repo.getQuiz(quizId);
       if (!quiz) return { kind: 'quiz_not_found' };
+
+      // Играть можно только проверенный опросник (PRD §4.3, §4.5).
+      if (quiz.status !== 'ready') return { kind: 'quiz_not_ready' };
 
       const questions = sortQuestions(await repo.listQuestions(quizId));
       if (questions.length === 0) return { kind: 'no_questions' };

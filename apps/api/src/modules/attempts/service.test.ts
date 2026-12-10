@@ -144,6 +144,16 @@ describe('attempts service — single_choice и streak-адаптация', () =
     expect(result.attempt.score).toBe(0);
   });
 
+  it('не стартует прохождение, пока опросник не готов', async () => {
+    const quiz: Quiz = { ...makeQuiz('single_choice'), status: 'draft' };
+    const repo = new FakeRepository(quiz, [makeQuestion(QUESTION_IDS.easy1, 'easy')]);
+    const service = createAttemptsService(repo);
+
+    const result = await service.startAttempt(QUIZ_ID);
+
+    expect(result.kind).toBe('quiz_not_ready');
+  });
+
   it('streak >= 2 повышает сложность, ошибка — понижает', async () => {
     const { service } = setup();
     const started = await service.startAttempt(QUIZ_ID);

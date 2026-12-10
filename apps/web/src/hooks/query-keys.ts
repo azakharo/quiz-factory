@@ -23,6 +23,15 @@ export const queryKeys = {
   },
   attempts: {
     detail: (attemptId: string) => ['attempts', attemptId] as const,
+    /**
+     * Обзор попытки — отдельная ветка, а не вложенная в `detail`: иначе
+     * инвалидация прохождения после ответа сбрасывала бы и экран результата.
+     */
+    review: (attemptId: string) => ['attempts', 'review', attemptId] as const,
+  },
+  player: {
+    catalog: ['player', 'catalog'] as const,
+    quiz: (quizId: string) => ['player', 'quiz', quizId] as const,
   },
   adaptation: {
     profile: ['adaptation'] as const,

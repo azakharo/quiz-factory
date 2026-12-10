@@ -243,3 +243,47 @@ export interface AdaptationLogDto {
 export interface AdaptationLogsResponseDto {
   logs: AdaptationLogDto[];
 }
+
+/* ── Плеер игрока ───────────────────────────────────────────────────────── */
+
+/**
+ * Тема каталога плеера: метрики и все её опросники.
+ *
+ * Отдаются все пять форматов, чтобы плеер показал и те, что ещё готовятся.
+ * Темы без готовых опросников в каталог не попадают (PRD §4.3).
+ */
+export interface PlayerCatalogTopicDto {
+  topic: TopicDto;
+  quizzes: QuizDto[];
+  readyCount: number;
+}
+
+export interface PlayerCatalogDto {
+  counts: {
+    topics: number;
+    readyQuizzes: number;
+  };
+  topics: PlayerCatalogTopicDto[];
+}
+
+/** Контекст прохождения: право на игру решает сервер, а не UI. */
+export interface PlayerQuizContextDto {
+  quiz: QuizDto;
+  topic: TopicDto;
+  questionCount: number;
+  canPlay: boolean;
+}
+
+/**
+ * Обзор завершённой попытки для экрана результата.
+ *
+ * Вопросы отдаются только после завершения, чтобы `correctOption` не был
+ * доступен игроку во время прохождения.
+ */
+export interface AttemptReviewDto {
+  attempt: AttemptDetailDto;
+  quiz: QuizDto;
+  topic: TopicDto;
+  questions: QuestionDto[];
+  relatedQuizzes: QuizDto[];
+}

@@ -3,6 +3,8 @@ import { Type } from '@sinclair/typebox';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { drizzleAttemptsRepository } from './repository.js';
 import { createAttemptsService } from './service.js';
+import { createAttemptReviewService, drizzleAttemptReviewRepository } from './review.js';
+import { AttemptReviewSchema, serializeAttemptReview } from './review-schema.js';
 import {
   AnswerFeedbackResponse,
   AttemptDetailSchema,
@@ -34,6 +36,7 @@ const AnswerBody = Type.Object({
  */
 export async function attemptsModule(app: FastifyInstance): Promise<void> {
   const service = createAttemptsService(drizzleAttemptsRepository);
+  const reviewService = createAttemptReviewService(drizzleAttemptReviewRepository);
 
   // Старт прохождения живёт под префиксом /quizzes, т.к. привязан к опроснику.
   await app.register(
@@ -45,7 +48,12 @@ export async function attemptsModule(app: FastifyInstance): Promise<void> {
         {
           schema: {
             params: IdParams,
-            response: { 201: StartAttemptResponse, 404: ErrorShape, 422: ErrorShape },
+            response: {
+              201: StartAttemptResponse,
+              404: ErrorShape,
+              409: ErrorShape,
+              422: ErrorShape,
+            },
           },
         },
         async (req, reply) => {
@@ -54,6 +62,11 @@ export async function attemptsModule(app: FastifyInstance): Promise<void> {
             return reply
               .status(404)
               .send({ error: { code: 'NOT_FOUND', message: 'Quiz not found' } });
+          }
+          if (result.kind === 'quiz_not_ready') {
+            return reply.status(409).send({
+              error: { code: 'QUIZ_NOT_READY', message: 'Quiz is not ready to play' },
+            });
           }
           if (result.kind === 'no_questions') {
             return reply.status(422).send({
@@ -129,6 +142,31 @@ export async function attemptsModule(app: FastifyInstance): Promise<void> {
               .send({ error: { code: 'NOT_FOUND', message: 'Attempt not found' } });
           }
           return serializeAttempt(result.attempt, result.quiz.mechanic);
+        },
+      );
+
+      // GET /attempts/:id/review — обзор завершённой попытки (Этап 11).
+      r.get(
+        '/:id/review',
+        {
+          schema: {
+            params: IdParams,
+            response: { 200: AttemptReviewSchema, 404: ErrorShape, 409: ErrorShape },
+          },
+        },
+        async (req, reply) => {
+          const result = await reviewService.getReview(req.params.id);
+          if (result.kind === 'not_found') {
+            return reply
+              .status(404)
+              .send({ error: { code: 'NOT_FOUND', message: 'Attempt not found' } });
+          }
+          if (result.kind === 'in_progress') {
+            return reply.status(409).send({
+              error: { code: 'ATTEMPT_IN_PROGRESS', message: 'Attempt is still in progress' },
+            });
+          }
+          return serializeAttemptReview(result.review);
         },
       );
     },

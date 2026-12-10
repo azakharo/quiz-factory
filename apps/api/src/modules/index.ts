@@ -5,6 +5,7 @@ import { quizzesModule } from './quizzes/index.js';
 import { questionsModule } from './questions/index.js';
 import { attemptsModule } from './attempts/index.js';
 import { adaptationModule } from './adaptation/index.js';
+import { playerModule } from './player/index.js';
 
 /**
  * Регистрация всех доменных модулей приложения.
@@ -19,4 +20,5 @@ export async function registerModules(app: FastifyInstance): Promise<void> {
   await app.register(questionsModule);
   await app.register(attemptsModule);
   await app.register(adaptationModule);
+  await app.register(playerModule);
 }

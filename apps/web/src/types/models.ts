@@ -52,3 +52,35 @@ export type AdaptationLog = {
   reason: string;
   createdAt: Date;
 };
+
+/* ── Плеер игрока (Этап 11) ─────────────────────────────────────────────── */
+
+/** Тема каталога: метрики и все пять форматов её опросников. */
+export type PlayerCatalogTopic = {
+  topic: Topic;
+  quizzes: Quiz[];
+  readyCount: number;
+};
+
+export type PlayerCatalog = {
+  counts: {
+    topics: number;
+    readyQuizzes: number;
+  };
+  topics: PlayerCatalogTopic[];
+};
+
+export type PlayerQuizContext = {
+  quiz: Quiz;
+  topic: Topic;
+  questionCount: number;
+  canPlay: boolean;
+};
+
+export type AttemptReview = {
+  attempt: AttemptDetail;
+  quiz: Quiz;
+  topic: Topic;
+  questions: Question[];
+  relatedQuizzes: Quiz[];
+};

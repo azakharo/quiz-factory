@@ -2,6 +2,9 @@ import type {
   AdaptationLogDto,
   AdaptationProfileDto,
   AttemptDetailDto,
+  AttemptReviewDto,
+  PlayerCatalogDto,
+  PlayerQuizContextDto,
   QuestionDto,
   QuizDto,
   SourceMaterialDto,
@@ -11,6 +14,9 @@ import type {
   AdaptationLog,
   AdaptationProfile,
   AttemptDetail,
+  AttemptReview,
+  PlayerCatalog,
+  PlayerQuizContext,
   Question,
   Quiz,
   SourceMaterial,
@@ -50,4 +56,34 @@ export function toAdaptationProfile(dto: AdaptationProfileDto): AdaptationProfil
 
 export function toAdaptationLog(dto: AdaptationLogDto): AdaptationLog {
   return { ...dto, createdAt: new Date(dto.createdAt) };
+}
+
+export function toPlayerCatalog(dto: PlayerCatalogDto): PlayerCatalog {
+  return {
+    counts: dto.counts,
+    topics: dto.topics.map(({ topic, quizzes, readyCount }) => ({
+      topic: toTopic(topic),
+      quizzes: quizzes.map(toQuiz),
+      readyCount,
+    })),
+  };
+}
+
+export function toPlayerQuizContext(dto: PlayerQuizContextDto): PlayerQuizContext {
+  return {
+    quiz: toQuiz(dto.quiz),
+    topic: toTopic(dto.topic),
+    questionCount: dto.questionCount,
+    canPlay: dto.canPlay,
+  };
+}
+
+export function toAttemptReview(dto: AttemptReviewDto): AttemptReview {
+  return {
+    attempt: toAttemptDetail(dto.attempt),
+    quiz: toQuiz(dto.quiz),
+    topic: toTopic(dto.topic),
+    questions: dto.questions.map(toQuestion),
+    relatedQuizzes: dto.relatedQuizzes.map(toQuiz),
+  };
 }

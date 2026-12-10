@@ -1,0 +1,59 @@
+/**
+ * Drizzle-репозитории читающей модели плеера (Этап 11).
+ *
+ * Каталог собирается из двух выборок (темы + опросники) и группируется в
+ * памяти: так переиспользуется существующее обоснование популярности темы и
+ * не дублируются SQL-джойны read-side модуля `topics`.
+ */
+
+import { eq } from 'drizzle-orm';
+import { db } from '../../db/client.js';
+import { questions, quizzes, type Quiz } from '../../db/schema.js';
+import { getQuizById } from '../../jobs/generation/repository.js';
+import { getTopicById, listTopics } from '../topics/discovery/repository.js';
+import type {
+  PlayerCatalogRepository,
+  PlayerQuizContextRepository,
+  PlayerTopicWithQuizzes,
+} from './service.js';
+
+export const drizzlePlayerCatalogRepository: PlayerCatalogRepository = {
+  async listTopicsWithQuizzes(): Promise<PlayerTopicWithQuizzes[]> {
+    const [topicList, quizRows] = await Promise.all([
+      listTopics(),
+      db.select().from(quizzes).orderBy(quizzes.createdAt),
+    ]);
+
+    const quizzesByTopic = new Map<string, Quiz[]>();
+    for (const quiz of quizRows) {
+      const existing = quizzesByTopic.get(quiz.topicId);
+      if (existing) {
+        existing.push(quiz);
+      } else {
+        quizzesByTopic.set(quiz.topicId, [quiz]);
+      }
+    }
+
+    return topicList.map((topic) => ({ topic, quizzes: quizzesByTopic.get(topic.id) ?? [] }));
+  },
+};
+
+export const drizzlePlayerQuizContextRepository: PlayerQuizContextRepository = {
+  async getQuizWithTopic(quizId) {
+    const quiz = await getQuizById(quizId);
+    if (!quiz) return null;
+
+    const topic = await getTopicById(quiz.topicId);
+    if (!topic) return null;
+
+    return { quiz, topic };
+  },
+
+  async countQuestions(quizId) {
+    const rows = await db
+      .select({ id: questions.id })
+      .from(questions)
+      .where(eq(questions.quizId, quizId));
+    return rows.length;
+  },
+};
