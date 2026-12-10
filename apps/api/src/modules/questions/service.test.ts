@@ -49,6 +49,10 @@ class FakeRepository implements QuestionsRepository {
     return { question: this.question, mechanic: this.mechanic };
   }
 
+  async listQuestionsByQuiz(): Promise<Question[]> {
+    return this.question ? [this.question] : [];
+  }
+
   async updateQuestion(_id: string, patch: QuestionUpdatePatch): Promise<Question | null> {
     if (!this.question) return null;
     this.lastPatch = patch;

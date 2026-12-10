@@ -2,7 +2,8 @@
  * Иерархия ключей кэша TanStack Query.
  *
  * Ключи вложены иерархически: инвалидация `topics.all` сбрасывает и список,
- * и материалы, и статусы генерации по любой теме.
+ * и материалы, и статусы генерации по любой теме. Ветка `quizzes` покрывает
+ * опросник и его вопросы: `quizzes.all` инвалидирует оба уровня сразу.
  */
 export const queryKeys = {
   health: ['health'] as const,
@@ -13,7 +14,9 @@ export const queryKeys = {
     quizzes: (topicId: string) => ['topics', topicId, 'quizzes'] as const,
   },
   quizzes: {
+    all: ['quizzes'] as const,
     detail: (quizId: string) => ['quizzes', quizId] as const,
+    questions: (quizId: string) => ['quizzes', quizId, 'questions'] as const,
   },
   questions: {
     detail: (questionId: string) => ['questions', questionId] as const,

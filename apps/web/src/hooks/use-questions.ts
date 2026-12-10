@@ -17,6 +17,8 @@ export function useUpdateQuestion(questionId: string) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.questions.detail(questionId) });
       await queryClient.invalidateQueries({ queryKey: queryKeys.topics.all });
+      // Список вопросов редактора живёт в ветке `quizzes`.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.all });
     },
   });
 }
@@ -29,6 +31,7 @@ export function useVerifyQuestion(questionId: string) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.questions.detail(questionId) });
       await queryClient.invalidateQueries({ queryKey: queryKeys.topics.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.all });
     },
   });
 }

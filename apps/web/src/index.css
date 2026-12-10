@@ -34,6 +34,10 @@
 
   --radius-control: 2px;
   --radius-panel: 4px;
+
+  /* Жёсткое смещение вместо мягкой тени — единственная «глубина» интерфейса. */
+  --shadow-sheet: 3px 3px 0 0 var(--color-line-strong);
+  --shadow-block: 3px 3px 0 0 var(--mode-color);
 }
 
 @layer base {

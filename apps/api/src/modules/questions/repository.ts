@@ -6,7 +6,7 @@
  * (PRD §4.5, критерий приёмки 5).
  */
 
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import {
   questions,
@@ -37,6 +37,8 @@ export interface QuestionWithMechanic {
 /** Абстракция хранилища — подменяется in-memory фейком в тестах. */
 export interface QuestionsRepository {
   getQuestionWithMechanic(id: string): Promise<QuestionWithMechanic | null>;
+  /** Все вопросы опросника в порядке создания — содержимое редактора студии. */
+  listQuestionsByQuiz(quizId: string): Promise<Question[]>;
   updateQuestion(id: string, patch: QuestionUpdatePatch): Promise<Question | null>;
   verifyQuestion(id: string): Promise<Question | null>;
 }
@@ -51,6 +53,14 @@ export const drizzleQuestionsRepository: QuestionsRepository = {
       .where(eq(questions.id, id))
       .limit(1);
     return rows[0] ?? null;
+  },
+
+  async listQuestionsByQuiz(quizId) {
+    return db
+      .select()
+      .from(questions)
+      .where(eq(questions.quizId, quizId))
+      .orderBy(asc(questions.createdAt), asc(questions.id));
   },
 
   async updateQuestion(id, patch) {

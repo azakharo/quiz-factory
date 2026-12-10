@@ -1,9 +1,21 @@
-import type { QuizDto } from '@quiz-factory/shared';
-import type { EditorialQuizStatus, Quiz } from '../types/models';
+import type { QuestionDto, QuizDto } from '@quiz-factory/shared';
+import type { EditorialQuizStatus, Question, Quiz } from '../types/models';
 import { http } from './http';
-import { toQuiz } from './mappers';
+import { toQuestion, toQuiz } from './mappers';
 
-/** Клиент модуля `quizzes` (Этапы 5–6). */
+/** Клиент модуля `quizzes` (Этапы 5–6, чтение для студии — Этап 10). */
+
+/** `GET /quizzes/:id` — карточка опросника для редактора студии. */
+export async function fetchQuiz(quizId: string): Promise<Quiz> {
+  const { data } = await http.get<QuizDto>(`/quizzes/${quizId}`);
+  return toQuiz(data);
+}
+
+/** `GET /quizzes/:id/questions` — вопросы с привязкой к исходным материалам. */
+export async function fetchQuizQuestions(quizId: string): Promise<Question[]> {
+  const { data } = await http.get<QuestionDto[]>(`/quizzes/${quizId}/questions`);
+  return data.map(toQuestion);
+}
 
 /** `POST /quizzes/:id/retry` — перезапуск упавшего подэтапа. */
 export async function retryQuiz(quizId: string): Promise<Quiz> {

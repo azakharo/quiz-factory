@@ -138,6 +138,6 @@ npm run db:studio
 
 ## Этапы реализации
 
-Текущий статус: **Этап 9 — Frontend: каркас** завершён.
+Текущий статус: **Этап 10 — Frontend: Студия редактора** завершён.
 
-Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 10 (Студия редактора).
+Далее — [`doc/implementation-plan.md`](./doc/implementation-plan.md), Этап 11 (Плеер игрока).
