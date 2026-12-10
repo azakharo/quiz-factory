@@ -1,26 +1,31 @@
 /**
- * Клиент OpenRouter (Этап 4, ADR §2 / §3.2).
+ * Клиент LLM-провайдера (Этап 4, ADR §2 / §3.2).
+ *
+ * Поддерживает два OpenAI-совместимых провайдера — OpenRouter и RouterAI.
+ * Активный провайдер задаётся `LLM_PROVIDER` (`openrouter` | `routerai`),
+ * см. `config/env.ts`.
  *
  * Использует Chat Completions API (`/chat/completions`) с
  * `response_format: { type: 'json_schema', json_schema: {...} }` —
- * Structured Outputs (см. https://openrouter.ai/docs/guides/features/structured-outputs).
+ * Structured Outputs.
  *
  * Retry-логика:
  *   - повторяем только на сетевых ошибках и HTTP 408/429/5xx;
  *   - учитываем `Retry-After` (с cap), иначе экспоненциальный backoff;
  *   - 4xx (кроме 408/429) НЕ ретраим — это ошибка запроса/авторизации.
  *
- * Конфигурация берётся из `env` (модель, base url, timeout, retries).
+ * Конфигурация берётся из `env` (провайдер, модель, base url, timeout, retries).
  * Транспорт `HttpPost` подменяется моком в тестах (DI), как и в discovery.
  */
 
-import { env } from '../config/env.js';
+import { env, getLlmProviderConfig, type LlmProvider } from '../config/env.js';
+import { QUIZ_RESPONSE_SCHEMA_NAME, quizResponseSchema, type LlmQuizResponse } from './schemas.js';
 import {
-  QUIZ_RESPONSE_SCHEMA_NAME,
-  quizResponseSchema,
-  type LlmQuizResponse,
-} from './schemas.js';
-import { describeHttpError, globalFetchPost, type HttpPost, type OpenRouterRequestBody } from './transport.js';
+  describeHttpError,
+  globalFetchPost,
+  type ChatCompletionRequestBody,
+  type HttpPost,
+} from './transport.js';
 import { validateLlmResponse } from './validator.js';
 import type { QuizFormat } from '../db/schema.js';
 
@@ -37,7 +42,10 @@ export class LlmClientError extends Error {
   override readonly cause?: unknown;
   /** Явно помечает, что ошибку НЕ надо ретраить (парсинг/валидация/авторизация). */
   readonly retryable: boolean;
-  constructor(message: string, opts?: { statusCode?: number; cause?: unknown; retryable?: boolean }) {
+  constructor(
+    message: string,
+    opts?: { statusCode?: number; cause?: unknown; retryable?: boolean },
+  ) {
     super(message);
     this.name = 'LlmClientError';
     if (opts?.statusCode !== undefined) this.statusCode = opts.statusCode;
@@ -64,11 +72,13 @@ export interface GenerateResult {
 /** Зависимости клиента (для DI в тестах). */
 export interface LlmClientDeps {
   httpPost?: HttpPost;
-  /** Переопределение base URL (для прокси/тестов). По умолчанию — env.openRouterBaseUrl. */
+  /** Провайдер. По умолчанию — `env.llmProvider` (из `LLM_PROVIDER`). */
+  provider?: LlmProvider;
+  /** Переопределение base URL (для прокси/тестов). По умолчанию — из конфига провайдера. */
   baseUrl?: string;
-  /** Переопределение модели. По умолчанию — env.openRouterModel. */
+  /** Переопределение модели. По умолчанию — модель выбранного провайдера. */
   model?: string;
-  /** Переопределение API-ключа. По умолчанию — env.openRouterApiKey. */
+  /** Переопределение API-ключа. По умолчанию — ключ выбранного провайдера. */
   apiKey?: string;
   /** Переопределение timeout (мс). По умолчанию — env.llmTimeoutMs. */
   timeoutMs?: number;
@@ -81,16 +91,17 @@ export interface LlmClientDeps {
 }
 
 export interface LlmClient {
-  /** Выполнить запрос к OpenRouter и вернуть валидированный ответ. */
+  /** Выполнить запрос к активному LLM-провайдеру и вернуть валидированный ответ. */
   generate(req: GenerateRequest): Promise<GenerateResult>;
 }
 
 /** Фабрика клиента с дефолтной конфигурацией из env. */
 export function createLlmClient(deps: LlmClientDeps = {}): LlmClient {
   const httpPost = deps.httpPost ?? globalFetchPost;
-  const baseUrl = deps.baseUrl ?? env.openRouterBaseUrl;
-  const model = deps.model ?? env.openRouterModel;
-  const apiKey = deps.apiKey ?? env.openRouterApiKey;
+  const providerConfig = getLlmProviderConfig(deps.provider);
+  const baseUrl = deps.baseUrl ?? providerConfig.baseUrl;
+  const model = deps.model ?? providerConfig.model;
+  const apiKey = deps.apiKey ?? providerConfig.apiKey;
   const timeoutMs = deps.timeoutMs ?? env.llmTimeoutMs;
   const maxRetries = deps.maxRetries ?? env.llmMaxRetries;
   const shouldAbort = deps.shouldAbort ?? (() => false);
@@ -99,7 +110,9 @@ export function createLlmClient(deps: LlmClientDeps = {}): LlmClient {
   return {
     async generate(req): Promise<GenerateResult> {
       if (!apiKey) {
-        throw new LlmClientError('OPENROUTER_API_KEY is not configured', { retryable: false });
+        throw new LlmClientError(`${providerConfig.apiKeyEnvVar} is not configured`, {
+          retryable: false,
+        });
       }
 
       const body = buildRequestBody(req, model);
@@ -114,7 +127,7 @@ export function createLlmClient(deps: LlmClientDeps = {}): LlmClient {
           const res = await callOnce(httpPost, url, apiKey, body, timeoutMs);
           if (res.ok) {
             // Парсинг и валидация — не ретраятся: модель вернёт то же самое.
-            const parsed = await parseCompletionResponse(res.text);
+            const parsed = await parseCompletionResponse(res.text, providerConfig.displayName);
             const validation = validateLlmResponse(parsed, req.format);
             if (!validation.ok || !validation.response) {
               throw new LlmClientError(
@@ -127,7 +140,7 @@ export function createLlmClient(deps: LlmClientDeps = {}): LlmClient {
 
           // HTTP-ошибка — решаем, ретраить ли (408/429/5xx ретраим).
           const retryable = isRetryableStatus(res.status);
-          lastError = new LlmClientError(await describeHttpError(res), {
+          lastError = new LlmClientError(await describeHttpError(res, providerConfig.displayName), {
             statusCode: res.status,
             retryable,
           });
@@ -151,13 +164,16 @@ export function createLlmClient(deps: LlmClientDeps = {}): LlmClient {
         }
       }
       // Не должны сюда дойти, но TS требует return.
-      throw new LlmClientError('LLM call failed (unreachable)', { cause: lastError, retryable: false });
+      throw new LlmClientError('LLM call failed (unreachable)', {
+        cause: lastError,
+        retryable: false,
+      });
     },
   };
 }
 
 /** Формирует тело запроса Chat Completions со structured output. */
-function buildRequestBody(req: GenerateRequest, model: string): OpenRouterRequestBody {
+function buildRequestBody(req: GenerateRequest, model: string): ChatCompletionRequestBody {
   return {
     model,
     messages: [
@@ -181,7 +197,7 @@ async function callOnce(
   httpPost: HttpPost,
   url: string,
   apiKey: string,
-  body: OpenRouterRequestBody,
+  body: ChatCompletionRequestBody,
   timeoutMs: number,
 ) {
   const controller = new AbortController();
@@ -207,36 +223,39 @@ async function callOnce(
   }
 }
 
-/** Парсит тело Chat Completions-ответа OpenRouter, достаёт JSON из `choices[0].message.content`. */
-async function parseCompletionResponse(textFn: () => Promise<string>): Promise<unknown> {
+/** Парсит тело Chat Completions-ответа, достаёт JSON из `choices[0].message.content`. */
+async function parseCompletionResponse(
+  textFn: () => Promise<string>,
+  providerName: string,
+): Promise<unknown> {
   const raw = await textFn();
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new LlmClientError(`OpenRouter returned non-JSON body: ${raw.slice(0, 200)}`, {
+    throw new LlmClientError(`${providerName} returned non-JSON body: ${raw.slice(0, 200)}`, {
       cause: err,
       retryable: false,
     });
   }
   if (!isObjectRecord(parsed)) {
-    throw new LlmClientError('OpenRouter response: expected object', { retryable: false });
+    throw new LlmClientError(`${providerName} response: expected object`, { retryable: false });
   }
   const choices = parsed['choices'];
   if (!Array.isArray(choices) || choices.length === 0) {
-    throw new LlmClientError('OpenRouter response: empty choices', { retryable: false });
+    throw new LlmClientError(`${providerName} response: empty choices`, { retryable: false });
   }
   const first = choices[0];
   if (!isObjectRecord(first)) {
-    throw new LlmClientError('OpenRouter response: malformed choice[0]', { retryable: false });
+    throw new LlmClientError(`${providerName} response: malformed choice[0]`, { retryable: false });
   }
   const message = first['message'];
   if (!isObjectRecord(message)) {
-    throw new LlmClientError('OpenRouter response: missing message', { retryable: false });
+    throw new LlmClientError(`${providerName} response: missing message`, { retryable: false });
   }
   const content = message['content'];
   if (typeof content !== 'string') {
-    throw new LlmClientError('OpenRouter response: missing content', { retryable: false });
+    throw new LlmClientError(`${providerName} response: missing content`, { retryable: false });
   }
   try {
     return JSON.parse(content);

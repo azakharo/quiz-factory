@@ -1,12 +1,19 @@
 /**
- * LLM-уровень (Этап 4, OpenRouter) — единая точка импорта.
+ * LLM-уровень (Этап 4, OpenRouter/RouterAI) — единая точка импорта.
  *
  * Экспортирует клиент, промпт-билдеры, схемы, валидатор и транспорт.
  * BullMQ-воркеры (Этап 5) будут использовать `createLlmClient` +
  * `buildPrompt` + `validateLlmResponse` для подэтапа `llm_generating`.
  */
 
-export { createLlmClient, LlmClientError, type LlmClient, type LlmClientDeps, type GenerateRequest, type GenerateResult } from './client.js';
+export {
+  createLlmClient,
+  LlmClientError,
+  type LlmClient,
+  type LlmClientDeps,
+  type GenerateRequest,
+  type GenerateResult,
+} from './client.js';
 export {
   buildPrompt,
   buildSystemPrompt,
@@ -29,4 +36,10 @@ export {
   type AdaptationProfileSlot,
 } from './schemas.js';
 export { validateLlmResponse, type ValidationResult } from './validator.js';
-export { globalFetchPost, describeHttpError, type HttpPost, type HttpResponse, type OpenRouterRequestBody } from './transport.js';
+export {
+  globalFetchPost,
+  describeHttpError,
+  type HttpPost,
+  type HttpResponse,
+  type ChatCompletionRequestBody,
+} from './transport.js';

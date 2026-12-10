@@ -40,7 +40,11 @@ function okResponse(body: object): HttpResponse {
   };
 }
 
-function errResponse(status: number, body: string, headers: Record<string, string> = {}): HttpResponse {
+function errResponse(
+  status: number,
+  body: string,
+  headers: Record<string, string> = {},
+): HttpResponse {
   return {
     ok: false,
     status,
@@ -74,6 +78,7 @@ function makeMock(responses: Array<HttpResponse | Error>): HttpPost & { callCoun
 function makeDeps(httpPost: HttpPost, overrides: Partial<LlmClientDeps> = {}): LlmClientDeps {
   return {
     httpPost,
+    provider: 'openrouter',
     apiKey: 'test-key',
     baseUrl: 'https://test.openrouter/api/v1',
     model: 'test-model',
@@ -104,6 +109,14 @@ describe('createLlmClient — конфигурация', () => {
     const client = createLlmClient(makeDeps(http, { apiKey: '' }));
     await expect(client.generate({ format: FMT, system: 's', user: 'u' })).rejects.toThrow(
       /OPENROUTER_API_KEY/,
+    );
+  });
+
+  it('для RouterAI требует ROUTERAI_API_KEY', async () => {
+    const http = makeMock([okResponse(successBody())]);
+    const client = createLlmClient(makeDeps(http, { provider: 'routerai', apiKey: '' }));
+    await expect(client.generate({ format: FMT, system: 's', user: 'u' })).rejects.toThrow(
+      /ROUTERAI_API_KEY/,
     );
   });
 });
@@ -198,9 +211,7 @@ describe('createLlmClient — парсинг', () => {
   it('бросает LlmClientError на невалидный ответ (валидатор)', async () => {
     const http = makeMock([
       okResponse({
-        choices: [
-          { message: { content: JSON.stringify({ format: 'fact_quiz', questions: [] }) } },
-        ],
+        choices: [{ message: { content: JSON.stringify({ format: 'fact_quiz', questions: [] }) } }],
       }),
     ]);
     const client = createLlmClient(makeDeps(http));
@@ -242,6 +253,27 @@ describe('createLlmClient — тело запроса', () => {
     expect(parsed.response_format.json_schema.name).toBe('quiz_questions');
     expect(cap?.headers.authorization).toBe('Bearer secret-key');
     expect(cap?.headers['content-type']).toBe('application/json');
+  });
+
+  it('переключается на RouterAI: URL, model и ключ провайдера', async () => {
+    const captured: Array<{ url: string; body: string; headers: Record<string, string> }> = [];
+    const http: HttpPost = async (url, init) => {
+      captured.push({ url, body: init.body, headers: init.headers ?? {} });
+      return okResponse(successBody());
+    };
+    const client = createLlmClient(
+      makeDeps(http, {
+        provider: 'routerai',
+        apiKey: 'router-key',
+        baseUrl: 'https://routerai.ru/api/v1',
+        model: 'deepseek/deepseek-v4.1-flash-1017',
+      }),
+    );
+    await client.generate({ format: FMT, system: 'SYS', user: 'USR' });
+    const cap = captured[0];
+    expect(cap?.url).toBe('https://routerai.ru/api/v1/chat/completions');
+    expect(JSON.parse(cap?.body ?? '{}').model).toBe('deepseek/deepseek-v4.1-flash-1017');
+    expect(cap?.headers.authorization).toBe('Bearer router-key');
   });
 });
 

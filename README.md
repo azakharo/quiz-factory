@@ -10,7 +10,7 @@
 
 ## Стек
 
-- **Backend:** Node.js 20+, TypeScript, Fastify, Drizzle ORM, BullMQ, OpenRouter API.
+- **Backend:** Node.js 20+, TypeScript, Fastify, Drizzle ORM, BullMQ, OpenRouter / RouterAI API.
 - **Frontend:** React 18+, TypeScript, Vite, Tailwind CSS, TanStack Query.
 - **Инфраструктура:** PostgreSQL 16, Redis 7 (Docker для локальной разработки).
 
@@ -45,12 +45,32 @@
 
 ```bash
 cp .env.example .env
-# Заполните OPENROUTER_API_KEY в .env
+# Заполните ключ выбранного LLM-провайдера в .env
 ```
 
 Backend, drizzle-kit, миграции и seed читают этот корневой файл независимо от
 рабочей папки процесса (см. `apps/api/src/config/load-env.ts`). Отдельный
 `apps/api/.env` не нужен и не создаётся.
+
+#### Выбор LLM-провайдера
+
+Приложение поддерживает два OpenAI-совместимых провайдера:
+
+- `openrouter` — OpenRouter (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`);
+- `routerai` — RouterAI (`ROUTERAI_API_KEY`, `ROUTERAI_MODEL`, `ROUTERAI_BASE_URL`),
+  доступен из России без VPN.
+
+Активный провайдер задаётся `LLM_PROVIDER` в `.env`, например:
+
+```bash
+LLM_PROVIDER=routerai
+ROUTERAI_API_KEY=<ключ из https://routerai.ru/settings/keys>
+ROUTERAI_MODEL=deepseek/deepseek-v4.1-flash-1017
+```
+
+Нужен ключ только выбранного провайдера. Оба провайдера используют
+Structured Outputs (`response_format.json_schema`), поэтому промпты и
+валидация ответа общие.
 
 ### 3. Запуск инфраструктуры (PostgreSQL + Redis)
 

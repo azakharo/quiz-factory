@@ -1,12 +1,14 @@
 /**
- * Боевая проверка LLM-уровня (Этап 4): реальный вызов OpenRouter.
+ * Боевая проверка LLM-уровня (Этап 4): реальный вызов активного провайдера
+ * (`LLM_PROVIDER` = openrouter | routerai).
  *
  * Запуск из корня репозитория (чтобы подхватился корневой .env):
  *   npx tsx apps/api/scripts/llm-probe.ts [format]
  *
- * Печатает сырой content от OpenRouter и результат валидатора.
+ * Печатает сырой content от провайдера и результат валидатора.
  */
 
+import { getLlmProviderConfig } from '../src/config/env.js';
 import { buildPrompt, createLlmClient, type QuizFormat } from '../src/llm/index.js';
 import type { SourceMaterialSlot } from '../src/llm/schemas.js';
 
@@ -61,12 +63,14 @@ const prompt = buildPrompt({
 });
 
 const client = createLlmClient();
+const providerConfig = getLlmProviderConfig();
 
-console.log('=== model:', process.env['OPENROUTER_MODEL'] ?? '(default)');
+console.log('=== provider:', providerConfig.provider);
+console.log('=== model:', providerConfig.model);
 console.log('=== format:', formatArg);
 console.log('=== system prompt:\n' + prompt.system);
 console.log('=== user prompt:\n' + prompt.user);
-console.log('=== calling OpenRouter...');
+console.log(`=== calling ${providerConfig.displayName}...`);
 
 try {
   const result = await client.generate({

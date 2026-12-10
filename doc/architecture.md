@@ -22,7 +22,7 @@ flowchart LR
 
   ExtReddit[Reddit Public JSON<br/>r/movies, r/gaming, ...]
   ExtWiki[Wikipedia REST +<br/>Wikimedia Commons]
-  ExtLLM[OpenRouter API<br/>Structured Outputs]
+  ExtLLM[OpenRouter / RouterAI API<br/>Structured Outputs]
 
   Web -- "REST /api (Vite proxy)" --> API
   API -- "drizzle" --> PG
@@ -66,7 +66,7 @@ flowchart TB
 
   subgraph Internal[Внутренние слои — Этапы 3–8]
     Jobs[jobs/generation<br/>BullMQ-воркеры 5 форматов]
-    LLM[llm<br/>OpenRouter клиент + промпты]
+    LLM[llm<br/>OpenRouter/RouterAI клиент + промпты]
     DiscoverySrv[discovery<br/>Reddit + Wikipedia клиент]
   end
 
@@ -95,7 +95,7 @@ flowchart TB
 | `modules/attempts`         | Прохождение, streak-логика адаптации, расчёт результата по механике      | `POST /quizzes/:id/attempts`, `POST /attempts/:id/answer`, `GET /attempts/:id`                                           |
 | `modules/adaptation`       | Активный профиль + журнал изменений (`adaptation_logs`)                  | `GET/PATCH /adaptation`, `GET /adaptation/logs`                                                                          |
 | `jobs/generation`          | BullMQ-воркеры 5 форматов × 4 подэтапа (внутренний)                      | —                                                                                                                        |
-| `llm`                      | OpenRouter-клиент, промпт-билдеры, JSON Schema-валидация (внутренний)    | —                                                                                                                        |
+| `llm`                      | Клиент LLM-провайдера (OpenRouter/RouterAI), промпт-билдеры, JSON Schema-валидация (внутренний) | —                                                                                                                        |
 
 ## 3. Сущности и связи (ER)
 
@@ -220,7 +220,7 @@ sequenceDiagram
   participant DB as PostgreSQL
   participant RQ as Redis (BullMQ)
   participant W as jobs/generation worker
-  participant L as llm (OpenRouter)
+  participant L as llm (OpenRouter/RouterAI)
   participant Disc as discovery cache
 
   U->>Q: POST /topics/:id/quizzes

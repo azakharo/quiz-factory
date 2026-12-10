@@ -30,7 +30,7 @@ import {
   type SourceMaterialSlot,
 } from './schemas.js';
 
-/** Результат билдера промптов — готов к отправке в OpenRouter. */
+/** Результат билдера промптов — готов к отправке LLM-провайдеру. */
 export interface BuiltPrompt {
   system: string;
   user: string;

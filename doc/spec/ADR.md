@@ -20,7 +20,7 @@
 - **Web Framework:** Fastify (высокая производительность, встроенная валидация схем).
 - **ORM & Database:** Drizzle ORM + PostgreSQL 16.
 - **Очереди и фоновые задачи:** BullMQ + Redis 7 (управление этапами генерации, отслеживание прогресса и повторный запуск упавших джоб).
-- **LLM-провайдер:** OpenRouter API (доступ к моделям с поддержкой Structured Outputs / JSON Schema, например `google/gemini-2.5-flash` или `openai/gpt-4o-mini`).
+- **LLM-провайдер:** OpenRouter API или RouterAI API (оба — OpenAI-совместимый Chat Completions с Structured Outputs / JSON Schema). Активный провайдер выбирается переменной окружения `LLM_PROVIDER` (`openrouter` | `routerai`); RouterAI доступен из России без VPN. Настройка — см. README.
 
 ### Frontend
 
@@ -62,7 +62,7 @@
 ### 3.3. Data Lineage и защита правок редактора
 
 - Исходные материалы сохраняются в таблице `source_materials` атомарными блоками (абзац текста + URL источника + опциональный URL изображения).
-- В промпт OpenRouter передаются блоки с их `id`. LLM возвращает строго типизированный JSON, где каждый вопрос содержит `sourceMaterialId` и `sourceQuote`.
+- В промпт LLM-провайдера передаются блоки с их `id`. LLM возвращает строго типизированный JSON, где каждый вопрос содержит `sourceMaterialId` и `sourceQuote`.
 - В таблице `questions` есть флаг `is_verified` (boolean). При ручном редактировании вопроса или нажатии кнопки «Подтвердить» флаг устанавливается в `true`.
 - При перегенерации опросника выборка из БД исключает вопросы с `is_verified = true` — они передаются в LLM как «уже существующие (не дублировать)», а генерируются только недостающие вопросы.
 

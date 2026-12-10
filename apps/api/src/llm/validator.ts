@@ -1,7 +1,7 @@
 /**
  * Валидация ответа LLM по JSON Schema (Этап 4).
  *
- * OpenRouter с `response_format.type=json_schema` (strict: true) уже
+ * LLM-провайдер с `response_format.type=json_schema` (strict: true) уже
  * гарантирует соответствие схеме на стороне провайдера, но:
  *   1. Не все провайдеры одинаково строги (ADR-риск: «Неструктурированный
  *      ответ LLM») — поэтому дублируем валидацию на стороне сервера.

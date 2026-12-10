@@ -50,6 +50,10 @@ directory. Notable scaffolding vs. real-code mismatches to expect:
 - Config layer `apps/api/src/config/env.ts` is the typed env accessor
   — use `env.*` in backend code instead of reading `process.env`
   directly. Defaults match `docker-compose.dev.yml` and `.env.example`.
+  LLM provider is selected by `LLM_PROVIDER` (`openrouter` | `routerai`);
+  `getLlmProviderConfig()` resolves key/model/base URL for the active one.
+  `config/load-env.ts` also enables the OS CA store (`config/system-ca.ts`,
+  Node >= 22.15) so Node trusts TLS-inspecting VPN/AV proxies.
 
 ## Drizzle / DB gotchas
 

@@ -5,7 +5,7 @@
  * контракт, чтобы LLM-клиент тестировался с моком fetch независимо от сети.
  *
  * Сигнатура чуть шире discovery-транспорта: нужны метод (POST) и тело запроса,
- * а также чтение JSON-ответа — OpenRouter отдаёт JSON. Статус и заголовки
+ * а также чтение JSON-ответа — провайдеры отдают JSON. Статус и заголовки
  * доступны для диагностики ретраев (429/5xx).
  */
 
@@ -20,11 +20,14 @@ export interface HttpResponse {
 /** Контракт HTTP-запроса — абстрагирует fetch, чтобы тесты могли подменять транспорт. */
 export type HttpPost = (
   url: string,
-  init: { method?: 'POST'; headers?: Record<string, string>; body: string } & Record<string, unknown>,
+  init: { method?: 'POST'; headers?: Record<string, string>; body: string } & Record<
+    string,
+    unknown
+  >,
 ) => Promise<HttpResponse>;
 
-/** Минимальный тип тела запроса Chat Completions (без тотального описания — OpenRouter работает по JSON Schema в `response_format`). */
-export interface OpenRouterRequestBody {
+/** Минимальный тип тела запроса Chat Completions (OpenAI-совместимый; провайдер работает по JSON Schema в `response_format`). */
+export interface ChatCompletionRequestBody {
   model: string;
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   temperature?: number;
@@ -49,9 +52,9 @@ export const globalFetchPost: HttpPost = async (url, init) => {
   };
 };
 
-/** Создаёт тело ошибки из HTTP-ответа OpenRouter (для лога/диагностики). */
-export async function describeHttpError(res: HttpResponse): Promise<string> {
+/** Создаёт тело ошибки из HTTP-ответа LLM-провайдера (для лога/диагностики). */
+export async function describeHttpError(res: HttpResponse, providerName = 'LLM'): Promise<string> {
   const body = await res.text().catch(() => '');
   const snippet = body.length > 300 ? `${body.slice(0, 300)}…` : body;
-  return `OpenRouter HTTP ${res.status}: ${snippet}`;
+  return `${providerName} HTTP ${res.status}: ${snippet}`;
 }

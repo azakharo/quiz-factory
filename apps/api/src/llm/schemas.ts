@@ -12,14 +12,14 @@
  *   - `plain`   — строка варианта (single_choice / media_guess / true_false);
  *   - `weighted` — { text, weights: Record<archetype, number> } (personality).
  *
- * Схема передаётся в OpenRouter как `response_format.json_schema.schema`
+ * Схема передаётся провайдеру как `response_format.json_schema.schema`
  * (strict: true). Поэтому все свойства перечислены в `required`,
  * `additionalProperties: false` и нет optional-полей внутри объектов.
  */
 
 import type { QuizFormat, QuizMechanic } from '../db/schema.js';
 
-/** JSON Schema, передаваемый в OpenRouter `response_format.json_schema.schema`. */
+/** JSON Schema, передаваемый провайдеру как `response_format.json_schema.schema`. */
 export const quizResponseSchema = {
   type: 'object',
   properties: {
@@ -122,7 +122,7 @@ export const quizResponseSchema = {
   additionalProperties: false,
 } as const;
 
-/** Имя схемы для OpenRouter `response_format.json_schema.name`. */
+/** Имя схемы для `response_format.json_schema.name`. */
 export const QUIZ_RESPONSE_SCHEMA_NAME = 'quiz_questions';
 
 /** Минимальное число вопросов, которое валидатор считает «достаточным» для одного формата. */
