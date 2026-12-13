@@ -61,6 +61,12 @@ export interface GenerateRequest {
   system: string;
   user: string;
   temperature?: number;
+  /**
+   * Минимально ожидаемое число вопросов в ответе. По умолчанию
+   * `MIN_QUESTIONS_PER_FORMAT`; перегенерация передаёт фактически запрошенное
+   * количество (может быть меньше 3, если часть вопросов уже подтверждена).
+   */
+  minQuestions?: number;
 }
 
 /** Результат генерации: валидный ответ + предупреждения валидатора (для лога). */
@@ -128,7 +134,9 @@ export function createLlmClient(deps: LlmClientDeps = {}): LlmClient {
           if (res.ok) {
             // Парсинг и валидация — не ретраятся: модель вернёт то же самое.
             const parsed = await parseCompletionResponse(res.text, providerConfig.displayName);
-            const validation = validateLlmResponse(parsed, req.format);
+            const validation = validateLlmResponse(parsed, req.format, {
+              minQuestions: req.minQuestions,
+            });
             if (!validation.ok || !validation.response) {
               throw new LlmClientError(
                 `LLM response failed validation: ${validation.errors.join('; ')}`,

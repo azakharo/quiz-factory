@@ -33,11 +33,23 @@ export interface ValidationResult {
   warnings: string[];
 }
 
+/** Опции валидации: переопределение минимального числа вопросов. */
+export interface ValidationOptions {
+  /**
+   * Минимально допустимое число вопросов. Перегенерация после правок редактора
+   * просит у LLM меньше вопросов, чем `MIN_QUESTIONS_PER_FORMAT`
+   * (например, 1 при 4 подтверждённых), поэтому порог задаётся вызывающим.
+   */
+  minQuestions?: number;
+}
+
 /** Нормализует «сырой» unknown-ответ от LLM в LlmQuizResponse + валидирует. */
 export function validateLlmResponse(
   raw: unknown,
   expectedFormat: QuizFormat,
+  options: ValidationOptions = {},
 ): ValidationResult {
+  const minQuestions = options.minQuestions ?? MIN_QUESTIONS_PER_FORMAT;
   const errors: string[] = [];
   const warnings: string[] = [];
 
@@ -54,8 +66,8 @@ export function validateLlmResponse(
   if (!Array.isArray(questionsRaw)) {
     return { ok: false, errors: [...errors, 'questions: expected array'], warnings };
   }
-  if (questionsRaw.length < MIN_QUESTIONS_PER_FORMAT) {
-    errors.push(`questions: expected at least ${MIN_QUESTIONS_PER_FORMAT}, got ${questionsRaw.length}`);
+  if (questionsRaw.length < minQuestions) {
+    errors.push(`questions: expected at least ${minQuestions}, got ${questionsRaw.length}`);
   }
 
   const questions: LlmQuestion[] = [];

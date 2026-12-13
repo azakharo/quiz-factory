@@ -21,6 +21,7 @@
 import {
   buildPrompt,
   DEFAULT_QUESTIONS_COUNT,
+  MIN_QUESTIONS_PER_FORMAT,
   type LlmQuestion,
   type LlmQuizResponse,
   type SourceMaterialSlot,
@@ -171,6 +172,9 @@ async function generateAndPersist(
     format: job.format,
     system: prompt.system,
     user: prompt.user,
+    // Порог валидации привязан к запрошенному числу вопросов: при
+    // перегенерации оно может быть меньше MIN_QUESTIONS_PER_FORMAT.
+    minQuestions: Math.min(MIN_QUESTIONS_PER_FORMAT, questionsCount),
   });
   if (warnings.length > 0) {
     deps.logger?.warn({ quizId: job.quizId, warnings }, 'LLM response warnings');
