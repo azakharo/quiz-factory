@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   collectDiscoveredTopics,
+  collectHabrImages,
   createDiscoveryService,
   htmlToParagraphs,
   type DiscoveryDeps,
@@ -115,6 +116,32 @@ describe('htmlToParagraphs', () => {
   it('возвращает пустой массив для null/пустого', () => {
     expect(htmlToParagraphs(null)).toEqual([]);
     expect(htmlToParagraphs('')).toEqual([]);
+  });
+});
+
+describe('collectHabrImages', () => {
+  it('ставит lead-картинку первой и достаёт остальные <img> без дублей', () => {
+    const html = `
+      <p>текст</p>
+      <img src="https://habrastorage.org/a.jpg" alt="a">
+      <img src='https://habrastorage.org/b.png'>
+      <img src="https://habrastorage.org/a.jpg">
+      <img src="data:image/png;base64,xxx">
+      <img src="/relative.jpg">
+    `;
+    expect(collectHabrImages(html, 'https://habrastorage.org/lead.jpg')).toEqual([
+      'https://habrastorage.org/lead.jpg',
+      'https://habrastorage.org/a.jpg',
+      'https://habrastorage.org/b.png',
+    ]);
+  });
+
+  it('ограничивает количество картинок', () => {
+    const html = Array.from(
+      { length: 10 },
+      (_, index) => `<img src="https://habrastorage.org/${index}.jpg">`,
+    ).join('');
+    expect(collectHabrImages(html, null, 3)).toHaveLength(3);
   });
 });
 

@@ -75,6 +75,19 @@ export function buildSystemPrompt(
     'Ты — редактор контента «Фабрики опросников». Твоя задача — сгенерировать вопросы для одного опросника по заданной теме, строго опираясь на предоставленные исходные материалы.',
     '',
     `Формат опросника: ${format}. ${FORMAT_DESCRIPTIONS[format]}`,
+  ];
+
+  if (format === 'visual_guess') {
+    lines.push(
+      '',
+      'Медиа для visual_guess:',
+      '- У каждого вопроса должен быть свой `mediaUrl` из материалов с изображением.',
+      '- Не повторяй один и тот же `mediaUrl` в разных вопросах, если в материалах есть несколько картинок.',
+      '- Если изображений меньше, чем вопросов, используй разные картинки по кругу, но не ставь одну и ту же на все вопросы.',
+    );
+  }
+
+  lines.push(
     '',
     'Data Lineage (обязательно):',
     '- Каждый вопрос должен опираться на конкретный блок исходных материалов.',
@@ -88,7 +101,7 @@ export function buildSystemPrompt(
     '- `questions[]`: `text`, `options[]` (plain или weighted), `correctOption` (индекс для single/media, null для personality), `difficulty` (easy/medium/hard), `explanation`, `mediaUrl` (null если не media_guess), `sourceMaterialId`, `sourceQuote`.',
     '- Для `true_false`: ровно 2 варианта — «Правда» и «Миф».',
     '- Для `archetype_test`: используй kind: "weighted" с `weights` по архетипам; `correctOption` = null.',
-  ];
+  );
 
   if (adaptation) {
     lines.push(

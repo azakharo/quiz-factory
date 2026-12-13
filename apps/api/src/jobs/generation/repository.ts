@@ -106,7 +106,8 @@ export const drizzleGenerationRepository: GenerationRepository = {
     return db
       .select({ id: questions.id, mediaUrl: questions.mediaUrl })
       .from(questions)
-      .where(and(eq(questions.quizId, quizId), eq(questions.isVerified, false)));
+      .where(and(eq(questions.quizId, quizId), eq(questions.isVerified, false)))
+      .orderBy(questions.createdAt, questions.id);
   },
 
   async updateQuestionMedia(questionId: string, mediaUrl: string | null): Promise<void> {

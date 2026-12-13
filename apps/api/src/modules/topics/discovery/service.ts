@@ -173,12 +173,14 @@ export async function collectDiscoveredTopics(
       content,
       sourceUrl: post.postUrl,
     }));
-    if (post.thumbnailUrl) {
+    // В статье Хабра обычно несколько иллюстраций; одной lead-картинки мало:
+    // visual_guess-опроснику нужен свой образ на каждый вопрос.
+    for (const [index, imageUrl] of collectHabrImages(post.textHtml, post.thumbnailUrl).entries()) {
       sourceMaterials.push({
         kind: 'image',
-        content: `Иллюстрация к статье «${post.title}» (Хабр).`,
+        content: `Иллюстрация ${index + 1} к статье «${post.title}» (Хабр).`,
         sourceUrl: post.postUrl,
-        imageUrl: post.thumbnailUrl,
+        imageUrl,
         license: 'Habr',
       });
     }
@@ -261,16 +263,20 @@ export async function collectDiscoveredTopics(
 async function backfillMissingMaterials(habr: HabrClient): Promise<number> {
   if (!habr.fetchMetrics) return 0;
 
-  const rows = await db.select({ id: topics.id, postUrl: topics.postUrl }).from(topics);
+  const rows = await db
+    .select({ id: topics.id, title: topics.title, postUrl: topics.postUrl })
+    .from(topics);
   let count = 0;
 
   for (const row of rows) {
-    const has = await db
-      .select({ id: sourceMaterials.id })
+    const existing = await db
+      .select({ kind: sourceMaterials.kind })
       .from(sourceMaterials)
-      .where(eq(sourceMaterials.topicId, row.id))
-      .limit(1);
-    if (has.length > 0) continue;
+      .where(eq(sourceMaterials.topicId, row.id));
+    const imageCount = existing.filter((m) => m.kind === 'image').length;
+    // Темы с одной картинкой топ-апаем: visual_guess нужен набор разных
+    // изображений, а не единственный lead-image.
+    if (existing.length > 0 && imageCount >= 2) continue;
 
     const articleId = extractArticleId(row.postUrl);
     if (!articleId) continue;
@@ -285,12 +291,15 @@ async function backfillMissingMaterials(habr: HabrClient): Promise<number> {
     const materials: DiscoveredTopic['sourceMaterials'] = htmlToParagraphs(metrics.textHtml).map(
       (content) => ({ kind: 'text' as const, content, sourceUrl: row.postUrl }),
     );
-    if (metrics.thumbnailUrl) {
+    for (const [index, imageUrl] of collectHabrImages(
+      metrics.textHtml,
+      metrics.thumbnailUrl,
+    ).entries()) {
       materials.push({
         kind: 'image',
-        content: 'Иллюстрация к статье (Хабр).',
+        content: `Иллюстрация ${index + 1} к статье «${row.title}» (Хабр).`,
         sourceUrl: row.postUrl,
-        imageUrl: metrics.thumbnailUrl,
+        imageUrl,
         license: 'Habr',
       });
     }
@@ -369,7 +378,7 @@ export async function persistTopics(discovered: DiscoveredTopic[]): Promise<Pers
   return { created, updated };
 }
 
-/** Вставляет материалы темы, пропуская уже существующие (по content). */
+/** Вставляет материалы темы, пропуская уже существующие (по content и imageUrl). */
 async function backfillMaterials(
   topicId: string,
   materials: DiscoveredTopic['sourceMaterials'],
@@ -377,11 +386,14 @@ async function backfillMaterials(
   if (materials.length === 0) return;
 
   const existing = await db
-    .select({ content: sourceMaterials.content })
+    .select({ content: sourceMaterials.content, imageUrl: sourceMaterials.imageUrl })
     .from(sourceMaterials)
     .where(eq(sourceMaterials.topicId, topicId));
-  const seen = new Set(existing.map((r) => r.content));
-  const toInsert = materials.filter((m) => !seen.has(m.content));
+  const seenContent = new Set(existing.map((r) => r.content));
+  const seenImages = new Set(existing.map((r) => r.imageUrl).filter((url) => url !== null));
+  const toInsert = materials.filter(
+    (m) => !seenContent.has(m.content) && !(m.imageUrl && seenImages.has(m.imageUrl)),
+  );
   if (toInsert.length === 0) return;
 
   await db.insert(sourceMaterials).values(
@@ -415,6 +427,39 @@ export function htmlToParagraphs(html: string | null, limit = 8): string[] {
     if (out.length >= limit) break;
   }
   return out;
+}
+
+/**
+ * Достаёт URL изображений из HTML тела статьи Хабра (порядок сохраняется).
+ *
+ * Lead-картинка идёт первой: она же используется как обложка темы. Дубликаты
+ * и относительные/data-URL отбрасываются, количество ограничено — в
+ * `source_materials` нужен набор иллюстраций, а не вся галерея статьи.
+ */
+export function collectHabrImages(
+  html: string | null,
+  thumbnailUrl: string | null,
+  limit = 6,
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (url: string | null) => {
+    if (!url) return;
+    const decoded = decodeHtmlEntities(url).trim();
+    if (!/^https?:\/\//i.test(decoded) || seen.has(decoded)) return;
+    seen.add(decoded);
+    out.push(decoded);
+  };
+  push(thumbnailUrl);
+  if (html) {
+    const imgRe = /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+    let match: RegExpExecArray | null;
+    while ((match = imgRe.exec(html)) !== null) {
+      push(match[1] ?? match[2] ?? null);
+      if (out.length >= limit) break;
+    }
+  }
+  return out.slice(0, limit);
 }
 
 function decodeHtmlEntities(input: string): string {

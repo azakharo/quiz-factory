@@ -200,7 +200,11 @@ async function validateMedia(
   format: GenerationJobData['format'],
   materials: SourceMaterialSlot[],
 ): Promise<void> {
-  const fallbackUrl = materials.find((m) => m.kind === 'image' && m.imageUrl)?.imageUrl ?? null;
+  const imagePool = [
+    ...new Set(
+      materials.filter((m) => m.kind === 'image' && m.imageUrl).map((m) => m.imageUrl as string),
+    ),
+  ];
   const requiresMedia = format === 'visual_guess';
   const availability = new Map<string, boolean>();
   const isAvailable = async (url: string): Promise<boolean> => {
@@ -210,25 +214,53 @@ async function validateMedia(
     availability.set(url, ok);
     return ok;
   };
-  const fallbackIfAvailable = async (currentUrl: string | null): Promise<string | null> => {
-    if (!fallbackUrl || fallbackUrl === currentUrl) return null;
-    return (await isAvailable(fallbackUrl)) ? fallbackUrl : null;
+
+  // Картинки, уже выданные вопросам опросника: visual_guess должен по
+  // возможности не повторять один и тот же образ в разных вопросах.
+  const used = new Set<string>();
+  let cursor = 0;
+  const takeUnusedAvailable = async (exclude: string | null): Promise<string | null> => {
+    for (let step = 0; step < imagePool.length; step++) {
+      const index = (cursor + step) % imagePool.length;
+      const url = imagePool[index] as string;
+      if (url === exclude || used.has(url)) continue;
+      if (await isAvailable(url)) {
+        cursor = index + 1;
+        return url;
+      }
+    }
+    return null;
   };
 
   const questions = await deps.repo.listUnverifiedMediaQuestions(quizId);
   for (const question of questions) {
-    // media_guess без картинки: подставляем fallback темы.
-    if (!question.mediaUrl) {
-      if (!requiresMedia) continue;
-      const assigned = await fallbackIfAvailable(null);
-      if (assigned) {
-        await deps.repo.updateQuestionMedia(question.id, assigned);
+    if (question.mediaUrl) {
+      const reused = used.has(question.mediaUrl);
+      if (!reused && (await isAvailable(question.mediaUrl))) {
+        used.add(question.mediaUrl);
+        continue;
+      }
+      // Дубликат или недоступный URL: пробуем следующую свободную картинку.
+      const replacement = await takeUnusedAvailable(question.mediaUrl);
+      if (replacement) {
+        await deps.repo.updateQuestionMedia(question.id, replacement);
+        used.add(replacement);
+      } else if (reused) {
+        // Свободных картинок нет — оставляем как есть, чтобы не обнулить медиа.
+        used.add(question.mediaUrl);
+      } else {
+        await deps.repo.updateQuestionMedia(question.id, null);
       }
       continue;
     }
 
-    if (await isAvailable(question.mediaUrl)) continue;
-    await deps.repo.updateQuestionMedia(question.id, await fallbackIfAvailable(question.mediaUrl));
+    // media_guess без картинки: подставляем свободную картинку темы.
+    if (!requiresMedia) continue;
+    const assigned = await takeUnusedAvailable(null);
+    if (assigned) {
+      await deps.repo.updateQuestionMedia(question.id, assigned);
+      used.add(assigned);
+    }
   }
 }
 

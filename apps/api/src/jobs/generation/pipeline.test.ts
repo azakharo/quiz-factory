@@ -31,6 +31,7 @@ const MATERIAL_ID = '33333333-3333-4333-8333-333333333333';
 const OTHER_MATERIAL_ID = '44444444-4444-4444-8444-444444444444';
 const IMAGE_URL = 'https://example.com/pic.jpg';
 const FALLBACK_IMAGE_URL = 'https://example.com/fallback.jpg';
+const SECOND_IMAGE_URL = 'https://example.com/second.jpg';
 
 const materials: SourceMaterialSlot[] = [
   {
@@ -90,13 +91,14 @@ class FakeRepository implements GenerationRepository {
   readonly mediaUpdates: { id: string; mediaUrl: string | null }[] = [];
   verified: ExistingVerifiedQuestion[] = [];
   adaptationProfile: AdaptationProfileSlot | null = null;
+  quizMaterials: SourceMaterialSlot[] = materials;
 
   async getTopic(topicId: string): Promise<TopicRef | null> {
     return topicId === TOPIC_ID ? { id: TOPIC_ID, title: 'Dune' } : null;
   }
 
   async listMaterials(): Promise<SourceMaterialSlot[]> {
-    return materials;
+    return this.quizMaterials;
   }
 
   async listVerifiedQuestions(): Promise<ExistingVerifiedQuestion[]> {
@@ -138,7 +140,7 @@ class FakeRepository implements GenerationRepository {
   }
 }
 
-function createLlmSpy(): {
+function createLlmSpy(questions: LlmQuestion[] = generatedQuestions): {
   client: LlmClient;
   calls: number;
   lastUser: string;
@@ -151,7 +153,7 @@ function createLlmSpy(): {
       state.lastUser = req.user;
       state.lastSystem = req.system;
       return {
-        response: { format: req.format, questions: generatedQuestions },
+        response: { format: req.format, questions },
         warnings: [],
       };
     },
@@ -264,6 +266,34 @@ describe('runGenerationPipeline', () => {
     expect(repo.mediaUpdates).toContainEqual({ id: 'question-0', mediaUrl: FALLBACK_IMAGE_URL });
     // question-1 уже имеет доступный mediaUrl → не перезаписывается.
     expect(repo.mediaUpdates.some((u) => u.id === 'question-1')).toBe(false);
+  });
+
+  it('visual_guess: дубли mediaUrl разводятся по разным картинкам темы', async () => {
+    const repo = new FakeRepository();
+    repo.quizMaterials = [
+      ...materials,
+      {
+        id: '55555555-5555-4555-8555-555555555555',
+        kind: 'image',
+        content: 'Вторая иллюстрация',
+        sourceUrl: 'https://example.com/second',
+        imageUrl: SECOND_IMAGE_URL,
+        license: 'CC BY-SA',
+      },
+    ];
+    // Модель вернула один и тот же URL двум вопросам — второй должен уйти
+    // на свободную картинку из материалов.
+    const llm = createLlmSpy([
+      { ...(generatedQuestions[0] as LlmQuestion), mediaUrl: IMAGE_URL },
+      { ...(generatedQuestions[1] as LlmQuestion), mediaUrl: IMAGE_URL },
+    ]);
+
+    await runGenerationPipeline(
+      { repo, llm: llm.client, mediaValidator: availableMedia },
+      { ...job, format: 'visual_guess' },
+    );
+
+    expect(repo.mediaUpdates).toContainEqual({ id: 'question-1', mediaUrl: FALLBACK_IMAGE_URL });
   });
 
   it('не-media формат: вопрос без mediaUrl остаётся без картинки', async () => {
