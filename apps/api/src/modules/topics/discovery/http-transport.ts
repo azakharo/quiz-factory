@@ -14,10 +14,17 @@ export type HttpGet = (
   ok: boolean;
   status: number;
   text: () => Promise<string>;
+  /** Бинарное тело (нужно для сравнения изображений по контенту). */
+  arrayBuffer?: () => Promise<ArrayBuffer>;
 }>;
 
 /** Обёртка над глобальным fetch с сигнатурой HttpGet (для DI в тестах). */
 export const globalFetch: HttpGet = async (url, init) => {
   const res = await fetch(url, init);
-  return { ok: res.ok, status: res.status, text: () => res.text() };
+  return {
+    ok: res.ok,
+    status: res.status,
+    text: () => res.text(),
+    arrayBuffer: () => res.arrayBuffer(),
+  };
 };

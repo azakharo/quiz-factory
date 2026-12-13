@@ -20,7 +20,8 @@
  * аутентификации; Хабр русскоязычный, доступен из РФ, отдаёт данные без ключа.
  */
 
-import { eq } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../../db/client.js';
 import { sourceMaterials, topics } from '../../../db/schema.js';
 import { calcTrendScore, hoursSince } from './trend-score.js';
@@ -114,6 +115,7 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
           commons,
           limit,
           window,
+          httpGet,
         );
         if (discovered.length === 0) {
           // Живой парсинг ничего не вернул — фоллбэк. Если при этом были
@@ -127,7 +129,7 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
         const { created, updated } = await persist(discovered);
         // Добор фактуры для тем, которые уже есть в БД, но выпали из текущего
         // top-фида (иначе они навсегда останутся без source_materials).
-        const backfilled = await backfillMissingMaterials(habr);
+        const backfilled = await backfillMissingMaterials(habr, httpGet);
         return { saved: created, updated: updated + backfilled, source: 'live' };
       } catch (err) {
         // Фоллбэк: при сетевом сбое просто не сохраняем ничего и возвращаем
@@ -149,6 +151,8 @@ export async function collectDiscoveredTopics(
   commons: CommonsClient,
   limit: number,
   window: 'daily' | 'weekly' | 'monthly',
+  /** Если передан — изображения дополнительно дедуплицируются по содержимому. */
+  httpGet?: HttpGet,
 ): Promise<{ topics: DiscoveredTopic[]; errors: string[] }> {
   const out: DiscoveredTopic[] = [];
   const errors: string[] = [];
@@ -175,7 +179,11 @@ export async function collectDiscoveredTopics(
     }));
     // В статье Хабра обычно несколько иллюстраций; одной lead-картинки мало:
     // visual_guess-опроснику нужен свой образ на каждый вопрос.
-    for (const [index, imageUrl] of collectHabrImages(post.textHtml, post.thumbnailUrl).entries()) {
+    const habrImages = await uniqueImageUrlsByContent(
+      collectHabrImages(post.textHtml, post.thumbnailUrl),
+      httpGet,
+    );
+    for (const [index, imageUrl] of habrImages.entries()) {
       sourceMaterials.push({
         kind: 'image',
         content: `Иллюстрация ${index + 1} к статье «${post.title}» (Хабр).`,
@@ -260,7 +268,7 @@ export async function collectDiscoveredTopics(
  * Материалы берутся из тела статьи Хабра по id из `postUrl` (kek/v2) — нужно
  * для тем, которые уже сохранены, но выпали из текущего top-фида.
  */
-async function backfillMissingMaterials(habr: HabrClient): Promise<number> {
+async function backfillMissingMaterials(habr: HabrClient, httpGet: HttpGet): Promise<number> {
   if (!habr.fetchMetrics) return 0;
 
   const rows = await db
@@ -269,6 +277,10 @@ async function backfillMissingMaterials(habr: HabrClient): Promise<number> {
   let count = 0;
 
   for (const row of rows) {
+    // Старые темы могли получить дубли изображений, когда Habr отдаёт один и
+    // тот же файл под разными URL (lead-image и картинка в теле статьи).
+    await dedupeStoredImages(row.id, httpGet);
+
     const existing = await db
       .select({ kind: sourceMaterials.kind })
       .from(sourceMaterials)
@@ -291,10 +303,11 @@ async function backfillMissingMaterials(habr: HabrClient): Promise<number> {
     const materials: DiscoveredTopic['sourceMaterials'] = htmlToParagraphs(metrics.textHtml).map(
       (content) => ({ kind: 'text' as const, content, sourceUrl: row.postUrl }),
     );
-    for (const [index, imageUrl] of collectHabrImages(
-      metrics.textHtml,
-      metrics.thumbnailUrl,
-    ).entries()) {
+    const habrImages = await uniqueImageUrlsByContent(
+      collectHabrImages(metrics.textHtml, metrics.thumbnailUrl),
+      httpGet,
+    );
+    for (const [index, imageUrl] of habrImages.entries()) {
       materials.push({
         kind: 'image',
         content: `Иллюстрация ${index + 1} к статье «${row.title}» (Хабр).`,
@@ -320,6 +333,73 @@ async function backfillMissingMaterials(habr: HabrClient): Promise<number> {
     count++;
   }
   return count;
+}
+
+/**
+ * Удаляет уже сохранённые изображения темы, совпадающие по содержимому.
+ *
+ * Habr отдаёт один и тот же файл под разными URL (например, lead-image из
+ * `kek/v2` и иллюстрация из тела статьи), поэтому сравнение по URL не ловит
+ * дубли. Сеть недоступна — дубли не трогаем.
+ */
+async function dedupeStoredImages(topicId: string, httpGet: HttpGet): Promise<void> {
+  const rows = await db
+    .select({ id: sourceMaterials.id, imageUrl: sourceMaterials.imageUrl })
+    .from(sourceMaterials)
+    .where(and(eq(sourceMaterials.topicId, topicId), eq(sourceMaterials.kind, 'image')));
+
+  const withUrl: Array<{ id: string; imageUrl: string }> = [];
+  for (const row of rows) {
+    if (row.imageUrl) withUrl.push({ id: row.id, imageUrl: row.imageUrl });
+  }
+  if (withUrl.length < 2) return;
+
+  const kept = new Set(
+    await uniqueImageUrlsByContent(
+      withUrl.map((row) => row.imageUrl),
+      httpGet,
+    ),
+  );
+  const staleIds = withUrl.filter((row) => !kept.has(row.imageUrl)).map((row) => row.id);
+  if (staleIds.length === 0) return;
+
+  await db.delete(sourceMaterials).where(inArray(sourceMaterials.id, staleIds));
+}
+
+/** SHA-256 тела изображения; `null`, если скачать не удалось. */
+async function imageContentHash(url: string, httpGet: HttpGet): Promise<string | null> {
+  try {
+    const res = await httpGet(url, { headers: { 'User-Agent': DISCOVERY_USER_AGENT } });
+    if (!res.ok || !res.arrayBuffer) return null;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return createHash('sha256').update(bytes).digest('hex');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Дедуплицирует URL изображений по содержимому, сохраняя порядок.
+ *
+ * Без транспорта (или при сбое скачивания) URL остаются как есть — дедуп
+ * best-effort и не должен ломать discovery.
+ */
+async function uniqueImageUrlsByContent(urls: string[], httpGet?: HttpGet): Promise<string[]> {
+  if (!httpGet || urls.length < 2) return urls;
+
+  const entries = await Promise.all(
+    urls.map(async (url) => ({ url, hash: await imageContentHash(url, httpGet) })),
+  );
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const { url, hash } of entries) {
+    if (hash) {
+      if (seen.has(hash)) continue;
+      seen.add(hash);
+    }
+    out.push(url);
+  }
+  return out;
 }
 
 /**

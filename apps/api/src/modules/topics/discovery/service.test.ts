@@ -9,6 +9,7 @@ import {
 import type { HabrClient } from './habr-client.js';
 import type { WikipediaClient } from './wikipedia-client.js';
 import type { CommonsClient } from './commons-client.js';
+import type { HttpGet } from './http-transport.js';
 
 /**
  * Тест кэш-фоллбэка discovery-сервиса (ADR §3.1): при сетевом сбое
@@ -142,6 +143,89 @@ describe('collectHabrImages', () => {
       (_, index) => `<img src="https://habrastorage.org/${index}.jpg">`,
     ).join('');
     expect(collectHabrImages(html, null, 3)).toHaveLength(3);
+  });
+});
+
+describe('collectDiscoveredTopics — дедуп изображений по содержимому', () => {
+  const longParagraph =
+    'Хабр отдаёт полный HTML тела статьи, из которого discovery-слой собирает текстовую фактуру для вопросов.';
+
+  function imageHttp(bytesByUrl: Record<string, number[]>): HttpGet {
+    return async (url) => ({
+      ok: true,
+      status: 200,
+      text: async () => '',
+      arrayBuffer: async () => Uint8Array.from(bytesByUrl[url] ?? [0]).buffer,
+    });
+  }
+
+  it('оставляет одно изображение, если Habr отдаёт один файл под разными URL', async () => {
+    const lead = 'https://habrastorage.org/extt/lead.png';
+    const body = 'https://habrastorage.org/r/w1560/extt/body.png';
+    const habr: HabrClient = {
+      async fetchTopPosts() {
+        return [
+          {
+            id: '3',
+            title: 'Тема',
+            source: 'Тесты',
+            upvotes: 1,
+            comments: 1,
+            postUrl: 'https://habr.com/ru/articles/3/',
+            createdUtc: Math.floor(Date.now() / 1000) - 3600,
+            thumbnailUrl: lead,
+            textHtml: `<p>${longParagraph}</p><img src="${body}">`,
+          },
+        ];
+      },
+    };
+
+    const { topics } = await collectDiscoveredTopics(
+      habr,
+      noopWiki,
+      noopCommons,
+      5,
+      'daily',
+      imageHttp({ [lead]: [1, 2, 3], [body]: [1, 2, 3] }),
+    );
+    const images = (topics[0]?.sourceMaterials ?? []).filter((m) => m.kind === 'image');
+
+    expect(images).toHaveLength(1);
+    expect(images[0]?.imageUrl).toBe(lead);
+  });
+
+  it('сохраняет визуально разные изображения', async () => {
+    const lead = 'https://habrastorage.org/extt/lead.png';
+    const body = 'https://habrastorage.org/extt/body.png';
+    const habr: HabrClient = {
+      async fetchTopPosts() {
+        return [
+          {
+            id: '4',
+            title: 'Тема',
+            source: 'Тесты',
+            upvotes: 1,
+            comments: 1,
+            postUrl: 'https://habr.com/ru/articles/4/',
+            createdUtc: Math.floor(Date.now() / 1000) - 3600,
+            thumbnailUrl: lead,
+            textHtml: `<p>${longParagraph}</p><img src="${body}">`,
+          },
+        ];
+      },
+    };
+
+    const { topics } = await collectDiscoveredTopics(
+      habr,
+      noopWiki,
+      noopCommons,
+      5,
+      'daily',
+      imageHttp({ [lead]: [1, 2, 3], [body]: [4, 5, 6] }),
+    );
+    const images = (topics[0]?.sourceMaterials ?? []).filter((m) => m.kind === 'image');
+
+    expect(images).toHaveLength(2);
   });
 });
 
