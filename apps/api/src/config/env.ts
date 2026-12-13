@@ -46,7 +46,7 @@ export const env = {
   openRouterModel: process.env['OPENROUTER_MODEL'] ?? 'google/gemini-2.5-flash',
   openRouterBaseUrl: process.env['OPENROUTER_BASE_URL'] ?? 'https://openrouter.ai/api/v1',
   routerAiApiKey: process.env['ROUTERAI_API_KEY'] ?? '',
-  routerAiModel: process.env['ROUTERAI_MODEL'] ?? 'deepseek/deepseek-v4.1-flash-1017',
+  routerAiModel: process.env['ROUTERAI_MODEL'] ?? 'deepseek/deepseek-v4.1-flash',
   routerAiBaseUrl: process.env['ROUTERAI_BASE_URL'] ?? 'https://routerai.ru/api/v1',
   llmTimeoutMs: parsePositiveInt(process.env['LLM_TIMEOUT_MS'], 60000),
   llmMaxRetries: parsePositiveInt(process.env['LLM_MAX_RETRIES'], 3),

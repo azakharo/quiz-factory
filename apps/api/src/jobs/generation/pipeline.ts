@@ -172,6 +172,15 @@ async function generateAndPersist(
     format: job.format,
     system: prompt.system,
     user: prompt.user,
+    // visual_guess генерируется по самим картинкам: модель должна видеть
+    // изображения, а не только их URL в текстовом промпте (PRD §4.3).
+    ...(job.format === 'visual_guess'
+      ? {
+          images: context.materials
+            .filter((m) => m.kind === 'image' && m.imageUrl)
+            .map((m) => ({ url: m.imageUrl as string, materialId: m.id, label: m.content })),
+        }
+      : {}),
     // Порог валидации привязан к запрошенному числу вопросов: при
     // перегенерации оно может быть меньше MIN_QUESTIONS_PER_FORMAT.
     minQuestions: Math.min(MIN_QUESTIONS_PER_FORMAT, questionsCount),
@@ -180,7 +189,7 @@ async function generateAndPersist(
     deps.logger?.warn({ quizId: job.quizId, warnings }, 'LLM response warnings');
   }
 
-  const questions = toNewQuestions(job.quizId, response, context.materials);
+  const questions = toNewQuestions(job.quizId, response, context.materials, job.format);
   await deps.repo.replaceUnverifiedQuestions(job.quizId, questions);
   return questions.length;
 }
@@ -215,8 +224,8 @@ async function validateMedia(
     return ok;
   };
 
-  // Картинки, уже выданные вопросам опросника: visual_guess должен по
-  // возможности не повторять один и тот же образ в разных вопросах.
+  // Картинки, уже выданные вопросам опросника: при подстановке изображения
+  // вопросу без медиа не повторяем уже занятые образы.
   const used = new Set<string>();
   let cursor = 0;
   const takeUnusedAvailable = async (exclude: string | null): Promise<string | null> => {
@@ -235,19 +244,18 @@ async function validateMedia(
   const questions = await deps.repo.listUnverifiedMediaQuestions(quizId);
   for (const question of questions) {
     if (question.mediaUrl) {
-      const reused = used.has(question.mediaUrl);
-      if (!reused && (await isAvailable(question.mediaUrl))) {
+      // Вопрос уже привязан к конкретной картинке (visual_guess генерируется по
+      // самим изображениям): не подменяем URL даже при повторе, иначе текст
+      // вопроса перестанет соответствовать изображению. Меняем только
+      // недоступный URL.
+      if (await isAvailable(question.mediaUrl)) {
         used.add(question.mediaUrl);
         continue;
       }
-      // Дубликат или недоступный URL: пробуем следующую свободную картинку.
       const replacement = await takeUnusedAvailable(question.mediaUrl);
       if (replacement) {
         await deps.repo.updateQuestionMedia(question.id, replacement);
         used.add(replacement);
-      } else if (reused) {
-        // Свободных картинок нет — оставляем как есть, чтобы не обнулить медиа.
-        used.add(question.mediaUrl);
       } else {
         await deps.repo.updateQuestionMedia(question.id, null);
       }
@@ -275,11 +283,35 @@ function toNewQuestions(
   quizId: string,
   response: LlmQuizResponse,
   materials: SourceMaterialSlot[],
+  format: GenerationJobData['format'],
 ): NewQuestion[] {
   const materialIds = new Set(materials.map((m) => m.id));
+  const imageById = new Map(
+    materials
+      .filter((m) => m.kind === 'image' && m.imageUrl)
+      .map((m) => [m.id, m.imageUrl as string]),
+  );
+  const imageMaterialByUrl = new Map(
+    materials
+      .filter((m) => m.kind === 'image' && m.imageUrl)
+      .map((m) => [m.imageUrl as string, m]),
+  );
   return response.questions.map((q: LlmQuestion): NewQuestion => {
+    // visual_guess: вопрос обязан ссылаться на картинку, по которой он задан.
+    // Приводим mediaUrl и sourceMaterialId к одному image-блоку, даже если
+    // модель указала только одно из них.
+    const imageUrlFromMaterial = q.sourceMaterialId
+      ? (imageById.get(q.sourceMaterialId) ?? null)
+      : null;
+    const imageMaterial = q.mediaUrl ? imageMaterialByUrl.get(q.mediaUrl) : undefined;
+    const resolvedMediaUrl =
+      format === 'visual_guess' ? (imageUrlFromMaterial ?? imageMaterial?.imageUrl ?? null) : q.mediaUrl;
     const sourceMaterialId =
-      q.sourceMaterialId && materialIds.has(q.sourceMaterialId) ? q.sourceMaterialId : null;
+      format === 'visual_guess' && resolvedMediaUrl
+        ? (imageMaterialByUrl.get(resolvedMediaUrl)?.id ?? null)
+        : q.sourceMaterialId && materialIds.has(q.sourceMaterialId)
+          ? q.sourceMaterialId
+          : null;
     const archetypeWeights =
       q.options.length > 0 && q.options[0]?.kind === 'weighted'
         ? q.options.map((o) => (o.kind === 'weighted' ? o.weights : {}))
@@ -291,7 +323,7 @@ function toNewQuestions(
       correctOption: q.correctOption,
       archetypeWeights,
       difficulty: q.difficulty,
-      mediaUrl: q.mediaUrl,
+      mediaUrl: resolvedMediaUrl,
       explanation: q.explanation,
       sourceMaterialId,
       sourceQuote: q.sourceQuote,

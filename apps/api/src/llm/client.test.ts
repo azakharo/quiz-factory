@@ -53,8 +53,7 @@ function errResponse(
   };
 }
 
-/** Мок транспорта: возвращает заданные ответы по порядку вызова. */
-function makeMock(responses: Array<HttpResponse | Error>): HttpPost & { callCount: number } {
+/** Мок транспорта: возвращает заданные ответы по порядку вызова. */function makeMock(responses: Array<HttpResponse | Error>): HttpPost & { callCount: number } {
   let i = 0;
   const fn = async (): Promise<HttpResponse> => {
     const r = responses[i];
@@ -253,6 +252,37 @@ describe('createLlmClient — тело запроса', () => {
     expect(parsed.response_format.json_schema.name).toBe('quiz_questions');
     expect(cap?.headers.authorization).toBe('Bearer secret-key');
     expect(cap?.headers['content-type']).toBe('application/json');
+  });
+
+  it('добавляет image_url-части для мультимодальной генерации', async () => {
+    const captured: string[] = [];
+    const http: HttpPost = async (_url, init) => {
+      captured.push(init.body);
+      return okResponse(successBody());
+    };
+    const client = createLlmClient(makeDeps(http, { apiKey: 'secret-key' }));
+    await client.generate({
+      format: FMT,
+      system: 'SYS',
+      user: 'USR',
+      images: [{ url: 'https://example.com/a.png', materialId: smId, label: 'Схема' }],
+    });
+    const messages = JSON.parse(captured[0] ?? '{}').messages as Array<{
+      role: string;
+      content: unknown;
+    }>;
+    expect(messages[0]).toEqual({ role: 'system', content: 'SYS' });
+    const userContent = messages[1]?.content;
+    expect(Array.isArray(userContent)).toBe(true);
+    const parts = userContent as Array<Record<string, unknown>>;
+    expect(parts[0]).toEqual({ type: 'text', text: 'USR' });
+    expect(parts).toContainEqual({
+      type: 'image_url',
+      image_url: { url: 'https://example.com/a.png' },
+    });
+    expect(parts.some((p) => typeof p['text'] === 'string' && p['text'].includes(smId))).toBe(
+      true,
+    );
   });
 
   it('переключается на RouterAI: URL, model и ключ провайдера', async () => {

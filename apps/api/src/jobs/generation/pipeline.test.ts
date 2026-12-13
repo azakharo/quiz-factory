@@ -262,13 +262,36 @@ describe('runGenerationPipeline', () => {
       { ...job, format: 'visual_guess' },
     );
 
-    // question-0 пришёл с mediaUrl=null → подставлен fallback из материалов темы.
+    // question-0 пришёл без mediaUrl и с текстовым материалом → подставлен
+    // fallback из материалов темы.
     expect(repo.mediaUpdates).toContainEqual({ id: 'question-0', mediaUrl: FALLBACK_IMAGE_URL });
-    // question-1 уже имеет доступный mediaUrl → не перезаписывается.
+    // question-1 ссылается на image-материал → его URL подставлен и не перезаписан.
     expect(repo.mediaUpdates.some((u) => u.id === 'question-1')).toBe(false);
   });
 
-  it('visual_guess: дубли mediaUrl разводятся по разным картинкам темы', async () => {
+  it('visual_guess: mediaUrl берётся из image-материала, на который ссылается вопрос', async () => {
+    const repo = new FakeRepository();
+    // Модель не вернула mediaUrl, но указала image-материал — URL должен
+    // подставиться из этого материала (связь вопрос↔картинка).
+    const llm = createLlmSpy([
+      {
+        ...(generatedQuestions[0] as LlmQuestion),
+        mediaUrl: null,
+        sourceMaterialId: OTHER_MATERIAL_ID,
+      },
+      { ...(generatedQuestions[1] as LlmQuestion), mediaUrl: null },
+    ]);
+
+    await runGenerationPipeline(
+      { repo, llm: llm.client, mediaValidator: availableMedia },
+      { ...job, format: 'visual_guess' },
+    );
+
+    expect(repo.saved[0]?.mediaUrl).toBe(FALLBACK_IMAGE_URL);
+    expect(repo.saved[0]?.sourceMaterialId).toBe(OTHER_MATERIAL_ID);
+  });
+
+  it('visual_guess: повтор mediaUrl не подменяется (картинка привязана к тексту вопроса)', async () => {
     const repo = new FakeRepository();
     repo.quizMaterials = [
       ...materials,
@@ -281,11 +304,19 @@ describe('runGenerationPipeline', () => {
         license: 'CC BY-SA',
       },
     ];
-    // Модель вернула один и тот же URL двум вопросам — второй должен уйти
-    // на свободную картинку из материалов.
+    // Модель указала один и тот же image-материал двум вопросам. Вопросы уже
+    // сгенерированы по этой картинке, поэтому URL не переписываем.
     const llm = createLlmSpy([
-      { ...(generatedQuestions[0] as LlmQuestion), mediaUrl: IMAGE_URL },
-      { ...(generatedQuestions[1] as LlmQuestion), mediaUrl: IMAGE_URL },
+      {
+        ...(generatedQuestions[0] as LlmQuestion),
+        mediaUrl: FALLBACK_IMAGE_URL,
+        sourceMaterialId: OTHER_MATERIAL_ID,
+      },
+      {
+        ...(generatedQuestions[1] as LlmQuestion),
+        mediaUrl: FALLBACK_IMAGE_URL,
+        sourceMaterialId: OTHER_MATERIAL_ID,
+      },
     ]);
 
     await runGenerationPipeline(
@@ -293,7 +324,8 @@ describe('runGenerationPipeline', () => {
       { ...job, format: 'visual_guess' },
     );
 
-    expect(repo.mediaUpdates).toContainEqual({ id: 'question-1', mediaUrl: FALLBACK_IMAGE_URL });
+    expect(repo.mediaUpdates).toEqual([]);
+    expect(repo.saved.map((q) => q.mediaUrl)).toEqual([FALLBACK_IMAGE_URL, FALLBACK_IMAGE_URL]);
   });
 
   it('не-media формат: вопрос без mediaUrl остаётся без картинки', async () => {

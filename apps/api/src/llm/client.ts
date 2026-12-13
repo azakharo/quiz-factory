@@ -24,6 +24,7 @@ import {
   describeHttpError,
   globalFetchPost,
   type ChatCompletionRequestBody,
+  type ChatContentPart,
   type HttpPost,
 } from './transport.js';
 import { validateLlmResponse } from './validator.js';
@@ -61,6 +62,12 @@ export interface GenerateRequest {
   system: string;
   user: string;
   temperature?: number;
+  /**
+   * Изображения для мультимодальной генерации (visual_guess): уходят в
+   * user-сообщение как image_url-части в том же порядке, что и материалы
+   * `kind=image` в промпте.
+   */
+  images?: Array<{ url: string; materialId: string; label: string }>;
   /**
    * Минимально ожидаемое число вопросов в ответе. По умолчанию
    * `MIN_QUESTIONS_PER_FORMAT`; перегенерация передаёт фактически запрошенное
@@ -182,11 +189,29 @@ export function createLlmClient(deps: LlmClientDeps = {}): LlmClient {
 
 /** Формирует тело запроса Chat Completions со structured output. */
 function buildRequestBody(req: GenerateRequest, model: string): ChatCompletionRequestBody {
+  const userContent: ChatContentPart[] = [{ type: 'text', text: req.user }];
+  if (req.images && req.images.length > 0) {
+    userContent.push({
+      type: 'text',
+      text: '\nПриложенные изображения (в порядке материалов kind=image):',
+    });
+    for (const image of req.images) {
+      userContent.push({
+        type: 'text',
+        text: `Изображение для материала ${image.materialId}: ${image.label}`,
+      });
+      userContent.push({ type: 'image_url', image_url: { url: image.url } });
+    }
+  }
+
   return {
     model,
     messages: [
       { role: 'system', content: req.system },
-      { role: 'user', content: req.user },
+      {
+        role: 'user',
+        content: req.images && req.images.length > 0 ? userContent : req.user,
+      },
     ],
     temperature: req.temperature ?? 0.4,
     response_format: {

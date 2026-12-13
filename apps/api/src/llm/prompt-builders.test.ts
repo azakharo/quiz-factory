@@ -48,6 +48,13 @@ describe('buildSystemPrompt', () => {
     expect(s.toLowerCase()).toContain('изображен');
   });
 
+  it('для visual_guess связывает вопрос с конкретной картинкой и ответом', () => {
+    const s = buildSystemPrompt('visual_guess', null);
+    expect(s).toContain('приложены сами изображения');
+    expect(s).toContain('правильный ответ должен быть виден');
+    expect(s).toContain('sourceMaterialId');
+  });
+
   it('для archetype_test описывает personality_match и weighted', () => {
     const s = buildSystemPrompt('archetype_test', null);
     expect(s).toContain('personality_match');

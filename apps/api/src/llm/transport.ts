@@ -26,10 +26,18 @@ export type HttpPost = (
   >,
 ) => Promise<HttpResponse>;
 
+/** Части мультимодального user-сообщения (OpenAI vision-формат). */
+export type ChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
 /** Минимальный тип тела запроса Chat Completions (OpenAI-совместимый; провайдер работает по JSON Schema в `response_format`). */
 export interface ChatCompletionRequestBody {
   model: string;
-  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+  messages: Array<{
+    role: 'system' | 'user' | 'assistant';
+    content: string | ChatContentPart[];
+  }>;
   temperature?: number;
   response_format?: {
     type: 'json_schema';
