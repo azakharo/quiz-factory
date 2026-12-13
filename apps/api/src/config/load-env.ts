@@ -1,7 +1,17 @@
 import './system-ca.js';
 import { config } from 'dotenv';
+import { setDefaultResultOrder } from 'node:dns';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/**
+ * Node по умолчанию пробует IPv6-адреса раньше IPv4. На сетях с «чёрной дырой»
+ * IPv6 (частая история с VPN/провайдерами) соединение к dns-имени с AAAA-записью
+ * (habrastorage.org, habr.com) висит до connect-timeout, хотя IPv4 отвечает за
+ * сотни миллисекунд. `fetch` в discovery и `validating_media` из-за этого считали
+ * доступный URL недоступным.
+ */
+setDefaultResultOrder('ipv4first');
 
 /**
  * Загрузка переменных окружения из единственного `.env` в корне репозитория.
