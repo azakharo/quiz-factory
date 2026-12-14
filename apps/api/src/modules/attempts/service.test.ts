@@ -41,6 +41,7 @@ function makeQuestion(
     explanation: 'Потому что.',
     sourceMaterialId: null,
     sourceQuote: null,
+    sourceDeeplink: null,
     isVerified: false,
     createdAt: new Date(2026, 0, 1, 0, 0, order),
     updatedAt: new Date(2026, 0, 1, 0, 0, order),

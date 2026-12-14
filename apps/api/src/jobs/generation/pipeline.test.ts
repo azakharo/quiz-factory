@@ -206,6 +206,12 @@ describe('runGenerationPipeline', () => {
     // sourceMaterialId принимается только для материалов темы.
     expect(repo.saved[0]?.sourceMaterialId).toBe(MATERIAL_ID);
     expect(repo.saved[0]?.isVerified).toBe(false);
+    // Deeplink на фрагмент статьи считается при сохранении вопроса.
+    expect(repo.saved[0]?.sourceDeeplink).toBe(
+      `https://example.com/dune#:~:text=${encodeURIComponent('опубликованный в 1965 году')}`,
+    );
+    // Image-материал не якорится: его content — служебная подпись.
+    expect(repo.saved[1]?.sourceDeeplink).toBeNull();
   });
 
   it('фиксирует failed_stage и retry продолжает с validating_media без повторного LLM', async () => {

@@ -67,6 +67,7 @@ function makeQuestion(): Question {
     explanation: 'Ответ приходил только для example.com.',
     sourceMaterialId: null,
     sourceQuote: null,
+    sourceDeeplink: null,
     isVerified: true,
     createdAt: new Date('2026-12-10T03:20:00Z'),
     updatedAt: new Date('2026-12-10T03:20:00Z'),

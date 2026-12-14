@@ -15,6 +15,13 @@
       "when": 1797000000000,
       "tag": "0001_reddit_to_habr_source",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797245712451,
+      "tag": "0002_needy_loners",
+      "breakpoints": true
     }
   ]
 }

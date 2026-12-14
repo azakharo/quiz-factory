@@ -116,6 +116,8 @@ export interface QuestionDto {
   explanation: string | null;
   sourceMaterialId: string | null;
   sourceQuote: string | null;
+  /** Ссылка на первоисточник, открытая на цитате/абзаце (Text Fragments). */
+  sourceDeeplink: string | null;
   isVerified: boolean;
   createdAt: string;
   updatedAt: string;

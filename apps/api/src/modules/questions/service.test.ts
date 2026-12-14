@@ -28,6 +28,7 @@ function makeQuestion(overrides: Partial<Question> = {}): Question {
     explanation: 'Роман вышел в 1965 году.',
     sourceMaterialId: null,
     sourceQuote: null,
+    sourceDeeplink: null,
     isVerified: false,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),

@@ -124,6 +124,9 @@ export const questions = pgTable('questions', {
     onDelete: 'set null',
   }),
   sourceQuote: text('source_quote'),
+  // Ссылка на первоисточник, открытая на цитате/абзаце (Text Fragments).
+  // Считается один раз при сохранении вопроса; `null` — ссылка без якоря.
+  sourceDeeplink: text('source_deeplink'),
   // Защита проверенных фактов от перезаписи при перегенерации (ADR §3.3).
   isVerified: boolean('is_verified').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

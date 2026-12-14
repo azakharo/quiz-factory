@@ -30,7 +30,9 @@ export const QuestionEvidence: FC<QuestionEvidenceProps> = ({ question, material
         {question.sourceQuote}
       </blockquote>
     ) : (
-      <p className="bg-well px-3 py-3 text-[13px] leading-relaxed text-ink/55">Цитата отсутствует</p>
+      <p className="bg-well px-3 py-3 text-[13px] leading-relaxed text-ink/55">
+        Цитата отсутствует
+      </p>
     )}
 
     <dl className="mt-4 grid grid-cols-[104px_minmax(0,1fr)] gap-y-2 text-[13px] leading-snug">
@@ -40,7 +42,7 @@ export const QuestionEvidence: FC<QuestionEvidenceProps> = ({ question, material
       <dt className="text-ink/60">Первоисточник</dt>
       <dd className="min-w-0">
         {material ? (
-          <SourceLink href={material.sourceUrl} />
+          <SourceLink href={question.sourceDeeplink ?? material.sourceUrl} />
         ) : (
           <span className="text-ink/50">Не привязан</span>
         )}

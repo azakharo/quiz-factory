@@ -27,6 +27,7 @@ import {
   type SourceMaterialSlot,
 } from '../../llm/index.js';
 import type { GenerationStage, NewQuestion } from '../../db/schema.js';
+import { buildSourceDeeplink } from '../../modules/source_materials/deeplink.js';
 import {
   GENERATION_STAGE_ORDER,
   type GenerationDeps,
@@ -292,10 +293,9 @@ function toNewQuestions(
       .map((m) => [m.id, m.imageUrl as string]),
   );
   const imageMaterialByUrl = new Map(
-    materials
-      .filter((m) => m.kind === 'image' && m.imageUrl)
-      .map((m) => [m.imageUrl as string, m]),
+    materials.filter((m) => m.kind === 'image' && m.imageUrl).map((m) => [m.imageUrl as string, m]),
   );
+  const materialById = new Map(materials.map((m) => [m.id, m]));
   return response.questions.map((q: LlmQuestion): NewQuestion => {
     // visual_guess: вопрос обязан ссылаться на картинку, по которой он задан.
     // Приводим mediaUrl и sourceMaterialId к одному image-блоку, даже если
@@ -305,7 +305,9 @@ function toNewQuestions(
       : null;
     const imageMaterial = q.mediaUrl ? imageMaterialByUrl.get(q.mediaUrl) : undefined;
     const resolvedMediaUrl =
-      format === 'visual_guess' ? (imageUrlFromMaterial ?? imageMaterial?.imageUrl ?? null) : q.mediaUrl;
+      format === 'visual_guess'
+        ? (imageUrlFromMaterial ?? imageMaterial?.imageUrl ?? null)
+        : q.mediaUrl;
     const sourceMaterialId =
       format === 'visual_guess' && resolvedMediaUrl
         ? (imageMaterialByUrl.get(resolvedMediaUrl)?.id ?? null)
@@ -315,6 +317,13 @@ function toNewQuestions(
     const archetypeWeights =
       q.options.length > 0 && q.options[0]?.kind === 'weighted'
         ? q.options.map((o) => (o.kind === 'weighted' ? o.weights : {}))
+        : null;
+    // Фрагмент статьи имеет смысл только для текстового материала: у image-блока
+    // `content` — служебная подпись, которой нет на странице.
+    const sourceMaterial = sourceMaterialId ? materialById.get(sourceMaterialId) : undefined;
+    const sourceDeeplink =
+      sourceMaterial && sourceMaterial.kind === 'text'
+        ? buildSourceDeeplink(sourceMaterial.sourceUrl, q.sourceQuote, sourceMaterial.content)
         : null;
     return {
       quizId,
@@ -327,6 +336,7 @@ function toNewQuestions(
       explanation: q.explanation,
       sourceMaterialId,
       sourceQuote: q.sourceQuote,
+      sourceDeeplink,
       isVerified: false,
     };
   });
