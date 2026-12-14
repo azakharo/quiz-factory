@@ -81,9 +81,9 @@
 
 1. Приложение получает топ-публикации Хабра за 24 часа через RSS.
 2. Метрики публикации (голоса и комментарии) добираются через JSON API Хабра.
-3. Считается **Trend Score**:
-
-   $$\text{Score} = \min\left(100, \text{round}\left(\frac{\text{Upvotes} \times 0.6 + \text{Comments} \times 1.5}{\max(1, \text{HoursSincePost})} \times k\right)\right)$$
+3. Считается **Trend Score** по формуле из ADR §3.1 —
+   [«Источники данных и расчет популярности»](./doc/spec/ADR.md#31-источники-данных-и-расчет-популярности-discovery-service)
+   (там же объяснение коэффициентов формулы).
 
 4. Текст статьи разбивается на атомарные фрагменты — `source_materials`. Изображение
    берётся из статьи; если его нет — best-effort из Wikimedia Commons или Wikipedia.
