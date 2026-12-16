@@ -41,7 +41,8 @@ RUN addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs appuser
 
 COPY --from=prod-deps --chown=appuser:nodejs /repo/node_modules ./node_modules
 COPY --from=build --chown=appuser:nodejs /repo/apps/api/dist ./dist
-# Миграции нужны на старте контейнера: `drizzle-orm` читает ./drizzle относительно cwd.
+# SQL-миграции нужны на старте контейнера: `drizzle-orm/migrator` применяет их
+# через `dist/db/migrate.js` (путь резолвится от модуля: /app/dist/db -> /app/drizzle).
 COPY --from=build --chown=appuser:nodejs /repo/apps/api/drizzle ./drizzle
 COPY --chown=appuser:nodejs apps/api/docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh
