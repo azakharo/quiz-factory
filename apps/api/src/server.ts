@@ -5,7 +5,6 @@ import helmet from '@fastify/helmet';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { env } from './config/env.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
-import { registerSchemaProvider } from './plugins/schema.js';
 import { registerHealthRoute } from './plugins/health.js';
 import { registerModules } from './modules/index.js';
 
@@ -49,8 +48,6 @@ export async function buildApp() {
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   });
 
-  // Слой валидации и обработки ошибок.
-  registerSchemaProvider(app);
   registerErrorHandler(app);
 
   // Базовый healthcheck.
