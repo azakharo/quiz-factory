@@ -22,6 +22,7 @@
 
 import { createHash } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
+import { env } from '../../../config/env.js';
 import { db } from '../../../db/client.js';
 import { sourceMaterials, topics } from '../../../db/schema.js';
 import { calcTrendScore, hoursSince } from './trend-score.js';
@@ -36,8 +37,7 @@ import { createCommonsClient, type CommonsClient } from './commons-client.js';
 import { globalFetch, type HttpGet } from './http-transport.js';
 
 /** User-Agent для запросов к Habr/Wikipedia (требуется ими, без него 403/429). */
-export const DISCOVERY_USER_AGENT =
-  process.env['DISCOVERY_USER_AGENT'] ?? 'quiz-factory-bot/0.1 (discovery; +https://example.org)';
+export const DISCOVERY_USER_AGENT = env.discoveryUserAgent;
 
 /** Сырая тема, собранная discovery-слоем (до персиста). */
 export interface DiscoveredTopic {

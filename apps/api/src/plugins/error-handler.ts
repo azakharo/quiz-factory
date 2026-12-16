@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyError, FastifyRequest, FastifyReply } from 'fastify';
+import { env } from '../config/env.js';
 
 /**
  * Единый error-handler (плагин Fastify).
@@ -39,11 +40,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
       },
     };
 
-    if (
-      process.env['NODE_ENV'] !== 'production' &&
-      payload.error.details === undefined &&
-      err.validation != null
-    ) {
+    if (!env.isProd && payload.error.details === undefined && err.validation != null) {
       payload.error.details = err.validation;
     }
 

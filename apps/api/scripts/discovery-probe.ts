@@ -9,9 +9,9 @@ import { createWikipediaClient } from '../src/modules/topics/discovery/wikipedia
 import { createCommonsClient } from '../src/modules/topics/discovery/commons-client.js';
 import { calcTrendScore, hoursSince } from '../src/modules/topics/discovery/trend-score.js';
 import { globalFetch } from '../src/modules/topics/discovery/http-transport.js';
+import { env } from '../src/config/env.js';
 
-const UA =
-  process.env['DISCOVERY_USER_AGENT'] ?? 'quiz-factory-bot/0.1 (discovery; +https://example.org)';
+const UA = env.discoveryUserAgent;
 
 async function main() {
   console.log('=== Discovery probe ===');

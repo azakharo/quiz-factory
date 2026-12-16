@@ -1,4 +1,5 @@
 import '../config/load-env.js';
+import { env } from '../config/env.js';
 import { db, pgClient as sql } from '../db/client.js';
 import { sourceMaterials, topics } from './schema.js';
 import { createHabrClient } from '../modules/topics/discovery/habr-client.js';
@@ -163,8 +164,7 @@ const SEED_TOPICS: SeedTopic[] = [
   },
 ];
 
-const UA =
-  process.env['DISCOVERY_USER_AGENT'] ?? 'quiz-factory-bot/0.1 (discovery; +https://example.org)';
+const UA = env.discoveryUserAgent;
 
 /**
  * Живой fetch тем с Хабра (RSS top/daily + kek/v2 метрики) + сбор фактуры

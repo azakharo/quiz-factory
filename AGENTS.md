@@ -72,7 +72,8 @@ directory. Notable scaffolding vs. real-code mismatches to expect:
   it. Import `config/load-env.js` first in any new server-side
   entrypoint; do **not** use `import 'dotenv/config'` (it resolves
   relative to cwd and misses the root file). `drizzle.config.ts` does
-  the same absolute-path resolution inline.
+  the same absolute-path resolution in `load-env.ts`; `drizzle.config.ts`
+  reuses `env.databaseUrl` from `src/config/env.ts`.
 - `postgres()` client uses `prepare: false` and `drizzle-kit` config
   sets `breakpoints: true` — both required for transactional DDL during
   migrations. Don't "simplify" them away.

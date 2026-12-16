@@ -48,6 +48,8 @@ export const env = {
   routerAiApiKey: process.env['ROUTERAI_API_KEY'] ?? '',
   routerAiModel: process.env['ROUTERAI_MODEL'] ?? 'deepseek/deepseek-v4.1-flash',
   routerAiBaseUrl: process.env['ROUTERAI_BASE_URL'] ?? 'https://routerai.ru/api/v1',
+  discoveryUserAgent:
+    process.env['DISCOVERY_USER_AGENT'] ?? 'quiz-factory-bot/0.1 (discovery; +https://example.org)',
   llmTimeoutMs: parsePositiveInt(process.env['LLM_TIMEOUT_MS'], 60000),
   llmMaxRetries: parsePositiveInt(process.env['LLM_MAX_RETRIES'], 3),
   apiPort,

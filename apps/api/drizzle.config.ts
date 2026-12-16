@@ -1,15 +1,9 @@
-import { config } from 'dotenv';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { env } from './src/config/env.js';
 import { defineConfig } from 'drizzle-kit';
 
-// drizzle-kit запускается с cwd=`apps/api`, поэтому путь к единственному `.env`
-// вычисляем от файла конфига (а не от cwd). См. `src/config/load-env.ts`.
-config({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../.env') });
-
-// Конфигурация drizzle-kit для генерации миграций и push-схемы.
-// БД: PostgreSQL 16 (см. ADR §2). Источник схем — src/db/schema.ts.
-const dbUrl = process.env.DATABASE_URL ?? 'postgresql://quiz:quiz@localhost:5432/quiz_factory';
+// Единственный `.env` в корне репозитория загружается через `src/config/env.ts`
+// (тот же путь, что и у backend — см. `src/config/load-env.ts`).
+const dbUrl = env.databaseUrl;
 
 export default defineConfig({
   dialect: 'postgresql',
