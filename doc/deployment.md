@@ -48,7 +48,7 @@ cp .env.production.example .env.production
 - `LLM_PROVIDER` (`openrouter` | `routerai`) и ключ выбранного провайдера
   (`OPENROUTER_API_KEY` или `ROUTERAI_API_KEY`);
 - `WEB_PORT` — внешний порт web-контейнера (по умолчанию `8080`);
-- `SEED_ON_START=true` — наполнение БД при старте (по умолчанию `true`):
+- `SEED_ON_START=true` — наполнение БД при старте (по умолчанию `false`):
   seed идемпотентен и пропускается, если таблица `topics` не пуста. Primary —
   live-fetch тем с Хабра, fallback — предсобранные темы, поэтому после установки
   на проде сразу есть данные. Поставьте `false`, если seed не нужен.
