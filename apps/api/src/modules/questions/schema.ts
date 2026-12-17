@@ -5,7 +5,7 @@
  * поэтому в ответе приводим их к конкретным JSON-типам.
  */
 
-import { Type } from '@sinclair/typebox';
+import { Type, type Static } from '@sinclair/typebox';
 import { enumSchema } from '../../db/enum-schema.js';
 import { difficultyEnum, type Question } from '../../db/schema.js';
 
@@ -45,8 +45,11 @@ export const UpdateQuestionBody = Type.Partial(
   { minProperties: 1 },
 );
 
+// Статический контроль дрейфа: tsc ломается, если схема и сериализатор разошлись.
+export type QuestionDto = Static<typeof QuestionSchema>;
+
 /** JSON-совместимый вид вопроса для ответа API. */
-export function serializeQuestion(question: Question) {
+export function serializeQuestion(question: Question): QuestionDto {
   return {
     id: question.id,
     quizId: question.quizId,
