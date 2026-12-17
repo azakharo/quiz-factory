@@ -9,11 +9,19 @@
 
 import '../config/load-env.js';
 import { and, eq, isNull } from 'drizzle-orm';
-import { db } from './client.js';
+import { db, pgClient } from './client.js';
 import { questions, sourceMaterials } from './schema.js';
 import { buildSourceDeeplink } from '../modules/source_materials/deeplink.js';
 
 async function main(): Promise<void> {
+  try {
+    await backfill();
+  } finally {
+    await pgClient.end({ timeout: 5 });
+  }
+}
+
+async function backfill(): Promise<void> {
   const rows = await db
     .select({
       id: questions.id,
@@ -40,5 +48,7 @@ async function main(): Promise<void> {
   console.log(`Backfilled source_deeplink: ${updated} of ${rows.length} questions`);
 }
 
-await main();
-process.exit(0);
+await main().catch((err: unknown) => {
+  console.error('✖ Ошибка backfill source_deeplink:', err);
+  process.exitCode = 1;
+});

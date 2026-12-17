@@ -171,12 +171,19 @@ async function fetchLiveTopics(limit: number): Promise<DiscoveredTopic[]> {
 }
 
 async function main() {
+  try {
+    await seed();
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+async function seed() {
   // Проверяем, есть ли уже темы. Если есть — пропускаем seed (идемпотентность).
   const existing = await db.select({ id: topics.id }).from(topics).limit(1);
   if (existing.length > 0) {
     console.log('ℹ Таблица topics уже содержит данные — seed пропущен.');
-    await sql.end({ timeout: 5 });
-    process.exit(0);
+    return;
   }
 
   // Primary: живые темы с Хабра. Fallback: статичные SEED_TOPICS.
@@ -196,8 +203,7 @@ async function main() {
     const { created, updated } = await persistTopics(liveTopics);
     const materials = liveTopics.reduce((sum, t) => sum + t.sourceMaterials.length, 0);
     console.log(`✔ Seed (live): ${created} новых, ${updated} обновлено, ${materials} материалов.`);
-    await sql.end({ timeout: 5 });
-    process.exit(0);
+    return;
   }
 
   console.log(`▶ Заполнение базы ${SEED_TOPICS.length} статичными темами ...`);
@@ -240,11 +246,9 @@ async function main() {
   }
 
   console.log('✔ Seed завершён.');
-  await sql.end({ timeout: 5 });
-  process.exit(0);
 }
 
 main().catch((err) => {
   console.error('✖ Ошибка seed:', err);
-  process.exit(1);
+  process.exitCode = 1;
 });
