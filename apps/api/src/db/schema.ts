@@ -62,6 +62,7 @@ export const difficultyEnum = pgEnum('difficulty', ['easy', 'medium', 'hard']);
 export const topics = pgTable('topics', {
   id: uuid('id').primaryKey().defaultRandom(),
   title: varchar('title', { length: 512 }).notNull(),
+  // категория Хабра
   source: varchar('source', { length: 128 }).notNull(),
   upvotes: integer('upvotes').notNull().default(0),
   comments: integer('comments').notNull().default(0),
