@@ -25,6 +25,7 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@quiz-factory/shared": "0.0.0",
     "@fastify/cors": "11.4.3",
     "@fastify/helmet": "13.2.1",
     "@fastify/type-provider-typebox": "6.3.1",

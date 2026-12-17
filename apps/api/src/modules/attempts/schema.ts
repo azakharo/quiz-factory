@@ -8,19 +8,19 @@
  */
 
 import { Type } from '@sinclair/typebox';
-import type { Question, QuizAttempt, QuizMechanic } from '../../db/schema.js';
+import { enumSchema } from '../../db/enum-schema.js';
+import {
+  difficultyEnum,
+  quizMechanicEnum,
+  type Question,
+  type QuizAttempt,
+  type QuizMechanic,
+} from '../../db/schema.js';
 import { parseAttemptResult, readAnswers, readTrace, type AnswerFeedback } from './service.js';
-const DifficultySchema = Type.Union([
-  Type.Literal('easy'),
-  Type.Literal('medium'),
-  Type.Literal('hard'),
-]);
 
-const QuizMechanicSchema = Type.Union([
-  Type.Literal('single_choice'),
-  Type.Literal('media_guess'),
-  Type.Literal('personality_match'),
-]);
+const DifficultySchema = enumSchema(difficultyEnum.enumValues);
+
+const QuizMechanicSchema = enumSchema(quizMechanicEnum.enumValues);
 
 export const AttemptQuestionSchema = Type.Object({
   id: Type.String({ format: 'uuid' }),

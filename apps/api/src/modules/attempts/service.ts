@@ -13,10 +13,17 @@
  * в порядке возрастания сложности без переключений.
  */
 
-import type { Difficulty, Question, Quiz, QuizAttempt, QuizMechanic } from '../../db/schema.js';
+import {
+  difficultyEnum,
+  type Difficulty,
+  type Question,
+  type Quiz,
+  type QuizAttempt,
+  type QuizMechanic,
+} from '../../db/schema.js';
 import type { AttemptsRepository } from './repository.js';
 
-const DIFFICULTY_ORDER: readonly Difficulty[] = ['easy', 'medium', 'hard'];
+const DIFFICULTY_ORDER: readonly Difficulty[] = difficultyEnum.enumValues;
 
 export interface AttemptAnswerRecord {
   questionId: string;

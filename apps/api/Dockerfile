@@ -40,6 +40,7 @@ WORKDIR /app
 RUN addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs appuser
 
 COPY --from=prod-deps --chown=appuser:nodejs /repo/node_modules ./node_modules
+COPY --from=build --chown=appuser:nodejs /repo/packages/shared ./packages/shared
 COPY --from=build --chown=appuser:nodejs /repo/apps/api/dist ./dist
 # SQL-миграции нужны на старте контейнера: `drizzle-orm/migrator` применяет их
 # через `dist/db/migrate.js` (путь резолвится от модуля: /app/dist/db -> /app/drizzle).

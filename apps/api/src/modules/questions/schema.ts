@@ -6,13 +6,10 @@
  */
 
 import { Type } from '@sinclair/typebox';
-import type { Question } from '../../db/schema.js';
+import { enumSchema } from '../../db/enum-schema.js';
+import { difficultyEnum, type Question } from '../../db/schema.js';
 
-const DifficultySchema = Type.Union([
-  Type.Literal('easy'),
-  Type.Literal('medium'),
-  Type.Literal('hard'),
-]);
+const DifficultySchema = enumSchema(difficultyEnum.enumValues);
 
 export const QuestionSchema = Type.Object({
   id: Type.String({ format: 'uuid' }),

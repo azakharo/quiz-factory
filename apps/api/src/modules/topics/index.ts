@@ -7,6 +7,8 @@ import { QuizSchema, serializeQuiz } from '../quizzes/schema.js';
 import { serializeTopic, TopicSchema } from './schema.js';
 import { createQuizzesForTopic } from '../../jobs/generation/service.js';
 import { listQuizzesByTopic } from '../../jobs/generation/repository.js';
+import { enumSchema } from '../../db/enum-schema.js';
+import { sourceMaterialKindEnum } from '../../db/schema.js';
 
 /**
  * Модуль `topics` — Discovery, расчёт trend_score, кэш (ADR §3.1).
@@ -25,7 +27,7 @@ import { listQuizzesByTopic } from '../../jobs/generation/repository.js';
 const MaterialSchema = Type.Object({
   id: Type.String({ format: 'uuid' }),
   topicId: Type.String({ format: 'uuid' }),
-  kind: Type.Union([Type.Literal('text'), Type.Literal('image')]),
+  kind: enumSchema(sourceMaterialKindEnum.enumValues),
   content: Type.String(),
   sourceUrl: Type.String(),
   imageUrl: Type.Union([Type.String(), Type.Null()]),
@@ -100,7 +102,7 @@ export async function topicsModule(app: FastifyInstance): Promise<void> {
           const materials = await listMaterialsByTopic(req.params.id);
           return materials.map((m) => ({
             ...m,
-            kind: m.kind as 'text' | 'image',
+            kind: m.kind,
             createdAt: m.createdAt.toISOString(),
           }));
         },

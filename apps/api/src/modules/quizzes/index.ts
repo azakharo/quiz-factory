@@ -5,19 +5,16 @@ import { regenerateQuiz, retryQuizGeneration } from '../../jobs/generation/servi
 import { getQuizById } from '../../jobs/generation/repository.js';
 import { drizzleQuestionsRepository } from '../questions/repository.js';
 import { QuestionSchema, serializeQuestion } from '../questions/schema.js';
+import { enumSchema } from '../../db/enum-schema.js';
 import { QuizSchema, serializeQuiz } from './schema.js';
 import { changeQuizStatus } from './service.js';
-import type { EditorialQuizStatus } from './transitions.js';
+import { EDITORIAL_QUIZ_STATUSES, type EditorialQuizStatus } from './transitions.js';
 
 const ErrorShape = Type.Object({
   error: Type.Object({ code: Type.String(), message: Type.String() }),
 });
 
-const EditorialStatusSchema = Type.Union([
-  Type.Literal('draft'),
-  Type.Literal('in_review'),
-  Type.Literal('ready'),
-]);
+const EditorialStatusSchema = enumSchema(EDITORIAL_QUIZ_STATUSES);
 
 /**
  * Модуль `quizzes` — CRUD опросников, статусы, запуск генерации, retry,

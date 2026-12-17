@@ -1,6 +1,7 @@
 import type {
   AdaptationProfileDto,
   AttemptDetailDto,
+  EditorialQuizStatus as SharedEditorialQuizStatus,
   QuestionDto,
   QuizDto,
   SourceMaterialDto,
@@ -18,7 +19,7 @@ export type Difficulty = QuestionDto['difficulty'];
 export type QuizFormat = QuizDto['format'];
 export type QuizMechanic = QuizDto['mechanic'];
 export type QuizStatus = QuizDto['status'];
-export type EditorialQuizStatus = Extract<QuizStatus, 'draft' | 'in_review' | 'ready'>;
+export type EditorialQuizStatus = SharedEditorialQuizStatus;
 export type GenerationStage = NonNullable<QuizDto['generationStage']>;
 export type AttemptStatus = AttemptDetailDto['status'];
 

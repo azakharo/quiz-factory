@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Question } from '../../db/schema.js';
+import type { Question, QuizMechanic } from '../../db/schema.js';
 import { createQuestionsService } from './service.js';
 import type {
   QuestionUpdatePatch,
@@ -38,7 +38,7 @@ function makeQuestion(overrides: Partial<Question> = {}): Question {
 
 class FakeRepository implements QuestionsRepository {
   question: Question | null;
-  mechanic: 'single_choice' | 'media_guess' | 'personality_match' = 'single_choice';
+  mechanic: QuizMechanic = 'single_choice';
   lastPatch: QuestionUpdatePatch | null = null;
 
   constructor(question: Question | null) {

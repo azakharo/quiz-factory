@@ -1,3 +1,4 @@
+import { DIFFICULTIES, QUIZ_FORMATS } from '@quiz-factory/shared';
 import type { Difficulty, QuizFormat, QuizMechanic } from '../types/models';
 
 /**
@@ -43,13 +44,7 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
   hard: 'Сложный',
 };
 
-export const DIFFICULTY_VALUES: readonly Difficulty[] = ['easy', 'medium', 'hard'] as const;
+export const DIFFICULTY_VALUES: readonly Difficulty[] = DIFFICULTIES;
 
 /** Порядок форматов в плеере: один опросник каждого формата на тему. */
-export const QUIZ_FORMAT_ORDER: readonly QuizFormat[] = [
-  'fact_quiz',
-  'visual_guess',
-  'true_false',
-  'deep_lore',
-  'archetype_test',
-] as const;
+export const QUIZ_FORMAT_ORDER: readonly QuizFormat[] = QUIZ_FORMATS;

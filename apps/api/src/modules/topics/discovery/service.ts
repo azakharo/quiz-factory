@@ -24,7 +24,7 @@ import { createHash } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { env } from '../../../config/env.js';
 import { db } from '../../../db/client.js';
-import { sourceMaterials, topics } from '../../../db/schema.js';
+import { sourceMaterials, topics, type SourceMaterialKind } from '../../../db/schema.js';
 import { calcTrendScore, hoursSince } from './trend-score.js';
 import {
   createHabrClient,
@@ -50,7 +50,7 @@ export interface DiscoveredTopic {
   trendScore: number;
   imageUrl: string | null;
   sourceMaterials: Array<{
-    kind: 'text' | 'image';
+    kind: SourceMaterialKind;
     content: string;
     sourceUrl: string;
     imageUrl?: string | null;

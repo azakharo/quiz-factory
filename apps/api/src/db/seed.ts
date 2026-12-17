@@ -1,7 +1,7 @@
 import '../config/load-env.js';
 import { env } from '../config/env.js';
 import { db, pgClient as sql } from '../db/client.js';
-import { sourceMaterials, topics } from './schema.js';
+import { sourceMaterials, topics, type SourceMaterialKind } from './schema.js';
 import { createHabrClient } from '../modules/topics/discovery/habr-client.js';
 import { createWikipediaClient } from '../modules/topics/discovery/wikipedia-client.js';
 import { createCommonsClient } from '../modules/topics/discovery/commons-client.js';
@@ -33,7 +33,7 @@ type SeedTopic = {
   hoursAgo: number;
   imageUrl: string;
   sourceMaterials: Array<{
-    kind: 'text' | 'image';
+    kind: SourceMaterialKind;
     content: string;
     sourceUrl: string;
     imageUrl?: string;

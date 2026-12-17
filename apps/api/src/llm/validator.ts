@@ -14,13 +14,17 @@
  * локальные, лишняя зависимость не оправдана.
  */
 
-import type { Difficulty, QuizFormat } from '../db/schema.js';
+import { difficultyEnum, type Difficulty, type QuizFormat } from '../db/schema.js';
 import {
   MIN_QUESTIONS_PER_FORMAT,
   type LlmOption,
   type LlmQuestion,
   type LlmQuizResponse,
 } from './schemas.js';
+
+function isDifficulty(value: string | null | undefined): value is Difficulty {
+  return value != null && difficultyEnum.enumValues.some((difficulty) => difficulty === value);
+}
 
 /** Результат валидации: либо готовый к употреблению ответ, либо список ошибок. */
 export interface ValidationResult {
@@ -102,11 +106,7 @@ interface QuestionResult {
   warnings: string[];
 }
 
-function validateQuestion(
-  q: unknown,
-  format: QuizFormat,
-  prefix: string,
-): QuestionResult {
+function validateQuestion(q: unknown, format: QuizFormat, prefix: string): QuestionResult {
   const errors: string[] = [];
   const warnings: string[] = [];
 
@@ -178,8 +178,10 @@ function validateQuestion(
   }
 
   const difficulty = readString(q['difficulty']);
-  if (difficulty !== 'easy' && difficulty !== 'medium' && difficulty !== 'hard') {
-    errors.push(`${prefix}.difficulty: must be easy|medium|hard, got "${difficulty ?? 'missing'}"`);
+  if (!isDifficulty(difficulty)) {
+    errors.push(
+      `${prefix}.difficulty: must be ${difficultyEnum.enumValues.join('|')}, got "${difficulty ?? 'missing'}"`,
+    );
   }
 
   const explanation = readString(q['explanation']) ?? '';
@@ -194,19 +196,22 @@ function validateQuestion(
 
   const sourceMaterialId = readStringOrNull(q['sourceMaterialId']);
   if (!sourceMaterialId) {
-    warnings.push(`${prefix}.sourceMaterialId: missing (Data Lineage weakened — question kept, but review recommended)`);
+    warnings.push(
+      `${prefix}.sourceMaterialId: missing (Data Lineage weakened — question kept, but review recommended)`,
+    );
   }
   const sourceQuote = readStringOrNull(q['sourceQuote']);
   if (!sourceQuote) {
-    warnings.push(`${prefix}.sourceQuote: missing (Data Lineage weakened — question kept, but review recommended)`);
+    warnings.push(
+      `${prefix}.sourceQuote: missing (Data Lineage weakened — question kept, but review recommended)`,
+    );
   }
 
   if (errors.length > 0) {
     return { ok: false, errors, warnings };
   }
 
-  const safeDifficulty: Difficulty =
-    difficulty === 'easy' || difficulty === 'medium' || difficulty === 'hard' ? difficulty : 'medium';
+  const safeDifficulty: Difficulty = isDifficulty(difficulty) ? difficulty : 'medium';
 
   return {
     ok: true,
@@ -261,7 +266,10 @@ function validateOption(o: unknown, prefix: string): OptionResult {
     }
     return { ok: true, option: { kind: 'weighted', text, weights: normalized }, errors: [] };
   }
-  return { ok: false, errors: [`${prefix}.kind: must be "plain" or "weighted", got "${kind ?? 'missing'}"`] };
+  return {
+    ok: false,
+    errors: [`${prefix}.kind: must be "plain" or "weighted", got "${kind ?? 'missing'}"`],
+  };
 }
 
 // ──────────────────────────────────────────────────────────────────────────

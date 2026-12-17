@@ -1,3 +1,4 @@
+import { GENERATION_STAGES } from '@quiz-factory/shared';
 import type { EditorialQuizStatus, GenerationStage, QuizStatus } from '../../../types/models';
 
 /**
@@ -24,12 +25,7 @@ export const QUIZ_STATUS_LABELS: Record<QuizStatus, string> = {
 };
 
 /** Порядок подэтапов пайплайна — он же порядок колонок матрицы генерации. */
-export const STAGE_ORDER: readonly GenerationStage[] = [
-  'fetching_context',
-  'llm_generating',
-  'validating_media',
-  'saving',
-] as const;
+export const STAGE_ORDER: readonly GenerationStage[] = GENERATION_STAGES;
 
 export const STAGE_LABELS: Record<GenerationStage, { full: string; short: string }> = {
   fetching_context: { full: 'Сбор фактуры', short: 'Фактура' },

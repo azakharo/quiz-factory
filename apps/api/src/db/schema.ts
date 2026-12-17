@@ -1,3 +1,11 @@
+import {
+  DIFFICULTIES,
+  GENERATION_STAGES,
+  QUIZ_FORMATS,
+  QUIZ_MECHANICS,
+  QUIZ_STATUSES,
+  SOURCE_MATERIAL_KINDS,
+} from '@quiz-factory/shared';
 import { relations } from 'drizzle-orm';
 import {
   boolean,
@@ -16,43 +24,22 @@ import {
 // ──────────────────────────────────────────────────────────────────────────
 
 /** Формат опросника — 5 форматов генерации (ADR §3.2). */
-export const quizFormatEnum = pgEnum('quiz_format', [
-  'fact_quiz',
-  'visual_guess',
-  'true_false',
-  'deep_lore',
-  'archetype_test',
-]);
+export const quizFormatEnum = pgEnum('quiz_format', QUIZ_FORMATS);
 
 /** Игровая механика (PRD §4.3). */
-export const quizMechanicEnum = pgEnum('quiz_mechanic', [
-  'single_choice',
-  'media_guess',
-  'personality_match',
-]);
+export const quizMechanicEnum = pgEnum('quiz_mechanic', QUIZ_MECHANICS);
 
 /** Жизненный цикл опросника (PRD §4.5). */
-export const quizStatusEnum = pgEnum('quiz_status', [
-  'generating',
-  'error',
-  'draft',
-  'in_review',
-  'ready',
-]);
+export const quizStatusEnum = pgEnum('quiz_status', QUIZ_STATUSES);
 
 /** Подэтапы пайплайна генерации (ADR §3.2). */
-export const generationStageEnum = pgEnum('generation_stage', [
-  'fetching_context',
-  'llm_generating',
-  'validating_media',
-  'saving',
-]);
+export const generationStageEnum = pgEnum('generation_stage', GENERATION_STAGES);
 
 /** Тип исходного материала (ADR §4: source_materials.kind). */
-export const sourceMaterialKindEnum = pgEnum('source_material_kind', ['text', 'image']);
+export const sourceMaterialKindEnum = pgEnum('source_material_kind', SOURCE_MATERIAL_KINDS);
 
 /** Сложность вопроса для runtime-адаптации (ADR §3.4). */
-export const difficultyEnum = pgEnum('difficulty', ['easy', 'medium', 'hard']);
+export const difficultyEnum = pgEnum('difficulty', DIFFICULTIES);
 
 // ──────────────────────────────────────────────────────────────────────────
 // Таблицы (ADR §4)

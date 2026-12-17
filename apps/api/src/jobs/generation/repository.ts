@@ -17,6 +17,7 @@ import {
 import {
   adaptationProfiles,
   questions,
+  quizFormatEnum,
   quizzes,
   sourceMaterials,
   topics,
@@ -148,13 +149,7 @@ export const drizzleGenerationRepository: GenerationRepository = {
 // ──────────────────────────────────────────────────────────────────────────
 
 /** Все 5 форматов — по одному опроснику на формат (ADR §3.2). */
-export const ALL_QUIZ_FORMATS: readonly QuizFormat[] = [
-  'fact_quiz',
-  'visual_guess',
-  'true_false',
-  'deep_lore',
-  'archetype_test',
-] as const;
+export const ALL_QUIZ_FORMATS: readonly QuizFormat[] = quizFormatEnum.enumValues;
 
 /** Создаёт 5 записей `quizzes` со статусом `generating`. */
 export async function insertGeneratingQuizzes(topicId: string): Promise<Quiz[]> {

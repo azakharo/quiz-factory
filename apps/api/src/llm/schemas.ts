@@ -17,7 +17,14 @@
  * `additionalProperties: false` и нет optional-полей внутри объектов.
  */
 
-import type { QuizFormat, QuizMechanic } from '../db/schema.js';
+import {
+  difficultyEnum,
+  quizFormatEnum,
+  type Difficulty,
+  type QuizFormat,
+  type QuizMechanic,
+  type SourceMaterialKind,
+} from '../db/schema.js';
 
 /** JSON Schema, передаваемый провайдеру как `response_format.json_schema.schema`. */
 export const quizResponseSchema = {
@@ -25,7 +32,7 @@ export const quizResponseSchema = {
   properties: {
     format: {
       type: 'string',
-      enum: ['fact_quiz', 'visual_guess', 'true_false', 'deep_lore', 'archetype_test'],
+      enum: [...quizFormatEnum.enumValues],
       description: 'Формат опросника, для которого сгенерированы вопросы.',
     },
     questions: {
@@ -83,12 +90,13 @@ export const quizResponseSchema = {
           },
           difficulty: {
             type: 'string',
-            enum: ['easy', 'medium', 'hard'],
+            enum: [...difficultyEnum.enumValues],
             description: 'Сложность вопроса для runtime-адаптации (ADR §3.4).',
           },
           explanation: {
             type: 'string',
-            description: 'Краткое объяснение правильного ответа для мгновенной обратной связи в плеере.',
+            description:
+              'Краткое объяснение правильного ответа для мгновенной обратной связи в плеере.',
           },
           mediaUrl: {
             type: ['string', 'null'],
@@ -97,11 +105,13 @@ export const quizResponseSchema = {
           sourceMaterialId: {
             type: ['string', 'null'],
             format: 'uuid',
-            description: 'UUID исходного материала, на котором основан вопрос. null недопустим (Data Lineage), но схема допускает для устойчивости к галлюцинациям.',
+            description:
+              'UUID исходного материала, на котором основан вопрос. null недопустим (Data Lineage), но схема допускает для устойчивости к галлюцинациям.',
           },
           sourceQuote: {
             type: ['string', 'null'],
-            description: 'Дословная цитата из sourceMaterialId, обосновывающая ответ. null недопустим, но допускается для устойчивости.',
+            description:
+              'Дословная цитата из sourceMaterialId, обосновывающая ответ. null недопустим, но допускается для устойчивости.',
           },
         },
         required: [
@@ -145,7 +155,7 @@ export interface LlmQuestion {
   text: string;
   options: LlmOption[];
   correctOption: number | null;
-  difficulty: 'easy' | 'medium' | 'hard';
+  difficulty: Difficulty;
   explanation: string;
   mediaUrl: string | null;
   sourceMaterialId: string | null;
@@ -173,7 +183,7 @@ export const DEFAULT_QUESTIONS_COUNT = 5;
 /** Описание «слота» исходного материала для промпта (передаётся LLM с id). */
 export interface SourceMaterialSlot {
   id: string;
-  kind: 'text' | 'image';
+  kind: SourceMaterialKind;
   content: string;
   sourceUrl: string;
   imageUrl: string | null;
@@ -186,12 +196,12 @@ export interface ExistingVerifiedQuestion {
   options: unknown;
   correctOption: number | null;
   archetypeWeights: unknown;
-  difficulty: 'easy' | 'medium' | 'hard';
+  difficulty: Difficulty;
 }
 
 /** Параметры адаптации редактора (System Profile, ADR §3.4) — инъекция в системный промпт. */
 export interface AdaptationProfileSlot {
-  preferredDifficulty: 'easy' | 'medium' | 'hard';
+  preferredDifficulty: Difficulty;
   maxQuestionLength: number;
   toneStyle: string;
   customInstruction: string | null;

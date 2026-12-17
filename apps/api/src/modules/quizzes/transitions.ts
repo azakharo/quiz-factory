@@ -9,7 +9,8 @@
 import type { QuizStatus } from '../../db/schema.js';
 
 /** Статусы, которыми управляет редактор. */
-export type EditorialQuizStatus = 'draft' | 'in_review' | 'ready';
+export const EDITORIAL_QUIZ_STATUSES = ['draft', 'in_review', 'ready'] as const;
+export type EditorialQuizStatus = (typeof EDITORIAL_QUIZ_STATUSES)[number];
 
 /** Допустимые переходы между редакционными статусами. */
 export const QUIZ_STATUS_TRANSITIONS: Record<EditorialQuizStatus, readonly EditorialQuizStatus[]> =
@@ -27,5 +28,5 @@ export function canTransitionQuizStatus(from: QuizStatus, to: EditorialQuizStatu
 }
 
 export function isEditorialStatus(status: QuizStatus): status is EditorialQuizStatus {
-  return status === 'draft' || status === 'in_review' || status === 'ready';
+  return EDITORIAL_QUIZ_STATUSES.some((editorialStatus) => editorialStatus === status);
 }

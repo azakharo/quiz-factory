@@ -5,31 +5,48 @@
  * как их отдаёт Fastify. Конвертация в `Date` выполняется на границе API
  * во фронтенде (`apps/web/src/api/mappers.ts`), а не в этом пакете.
  *
- * Источник истины — TypeBox-схемы модулей backend
- * (`apps/api/src/modules/<module>/schema.ts`). При изменении схемы обновите
+ * Источник истины для перечислений — const-массивы ниже: backend строит из них
+ * `pgEnum` и TypeBox-схемы. Формы DTO остаются зеркалом TypeBox-схем backend
+ * (`apps/api/src/modules/<module>/schema.ts`) — при изменении схемы обновите
  * соответствующий DTO здесь.
  */
 
 /* ── Общие перечисления ─────────────────────────────────────────────────── */
 
-export type Difficulty = 'easy' | 'medium' | 'hard';
+export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
 
-export type QuizFormat =
-  | 'fact_quiz'
-  | 'visual_guess'
-  | 'true_false'
-  | 'deep_lore'
-  | 'archetype_test';
+export const QUIZ_FORMATS = [
+  'fact_quiz',
+  'visual_guess',
+  'true_false',
+  'deep_lore',
+  'archetype_test',
+] as const;
+export type QuizFormat = (typeof QUIZ_FORMATS)[number];
 
-export type QuizMechanic = 'single_choice' | 'media_guess' | 'personality_match';
+export const QUIZ_MECHANICS = ['single_choice', 'media_guess', 'personality_match'] as const;
+export type QuizMechanic = (typeof QUIZ_MECHANICS)[number];
 
-export type QuizStatus = 'generating' | 'error' | 'draft' | 'in_review' | 'ready';
+export const QUIZ_STATUSES = ['generating', 'error', 'draft', 'in_review', 'ready'] as const;
+export type QuizStatus = (typeof QUIZ_STATUSES)[number];
 
-export type EditorialQuizStatus = 'draft' | 'in_review' | 'ready';
+export const EDITORIAL_QUIZ_STATUSES = ['draft', 'in_review', 'ready'] as const;
+export type EditorialQuizStatus = (typeof EDITORIAL_QUIZ_STATUSES)[number];
 
-export type GenerationStage = 'fetching_context' | 'llm_generating' | 'validating_media' | 'saving';
+export const GENERATION_STAGES = [
+  'fetching_context',
+  'llm_generating',
+  'validating_media',
+  'saving',
+] as const;
+export type GenerationStage = (typeof GENERATION_STAGES)[number];
 
-export type AttemptStatus = 'in_progress' | 'completed';
+export const ATTEMPT_STATUSES = ['in_progress', 'completed'] as const;
+export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
+
+export const SOURCE_MATERIAL_KINDS = ['text', 'image'] as const;
+export type SourceMaterialKind = (typeof SOURCE_MATERIAL_KINDS)[number];
 
 /** Единая форма ошибки backend (`plugins/error-handler.ts`). */
 export interface ApiErrorBody {
@@ -72,7 +89,7 @@ export interface TopicDto {
 export interface SourceMaterialDto {
   id: string;
   topicId: string;
-  kind: 'text' | 'image';
+  kind: SourceMaterialKind;
   content: string;
   sourceUrl: string;
   imageUrl: string | null;

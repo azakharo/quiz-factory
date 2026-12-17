@@ -6,36 +6,22 @@
  */
 
 import { Type } from '@sinclair/typebox';
-import type { Quiz } from '../../db/schema.js';
+import { enumSchema } from '../../db/enum-schema.js';
+import {
+  generationStageEnum,
+  quizFormatEnum,
+  quizMechanicEnum,
+  quizStatusEnum,
+  type Quiz,
+} from '../../db/schema.js';
 
-const QuizFormatSchema = Type.Union([
-  Type.Literal('fact_quiz'),
-  Type.Literal('visual_guess'),
-  Type.Literal('true_false'),
-  Type.Literal('deep_lore'),
-  Type.Literal('archetype_test'),
-]);
+const QuizFormatSchema = enumSchema(quizFormatEnum.enumValues);
 
-const QuizMechanicSchema = Type.Union([
-  Type.Literal('single_choice'),
-  Type.Literal('media_guess'),
-  Type.Literal('personality_match'),
-]);
+const QuizMechanicSchema = enumSchema(quizMechanicEnum.enumValues);
 
-const QuizStatusSchema = Type.Union([
-  Type.Literal('generating'),
-  Type.Literal('error'),
-  Type.Literal('draft'),
-  Type.Literal('in_review'),
-  Type.Literal('ready'),
-]);
+const QuizStatusSchema = enumSchema(quizStatusEnum.enumValues);
 
-const GenerationStageSchema = Type.Union([
-  Type.Literal('fetching_context'),
-  Type.Literal('llm_generating'),
-  Type.Literal('validating_media'),
-  Type.Literal('saving'),
-]);
+const GenerationStageSchema = enumSchema(generationStageEnum.enumValues);
 
 export const QuizSchema = Type.Object({
   id: Type.String({ format: 'uuid' }),

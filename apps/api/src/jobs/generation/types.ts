@@ -6,7 +6,12 @@
  * PostgreSQL/Redis/BullMQ (DI, как в discovery- и LLM-модулях).
  */
 
-import type { GenerationStage, NewQuestion, QuizFormat } from '../../db/schema.js';
+import {
+  generationStageEnum,
+  type GenerationStage,
+  type NewQuestion,
+  type QuizFormat,
+} from '../../db/schema.js';
 import type {
   AdaptationProfileSlot,
   ExistingVerifiedQuestion,
@@ -15,12 +20,7 @@ import type {
 } from '../../llm/index.js';
 
 /** Порядок подэтапов генерации (ADR §3.2). */
-export const GENERATION_STAGE_ORDER: readonly GenerationStage[] = [
-  'fetching_context',
-  'llm_generating',
-  'validating_media',
-  'saving',
-] as const;
+export const GENERATION_STAGE_ORDER: readonly GenerationStage[] = generationStageEnum.enumValues;
 
 /** Данные BullMQ-джобы: один опросник = одна независимая джоба. */
 export interface GenerationJobData {

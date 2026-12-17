@@ -11,14 +11,9 @@
 import { getLlmProviderConfig } from '../src/config/env.js';
 import { buildPrompt, createLlmClient, type QuizFormat } from '../src/llm/index.js';
 import type { SourceMaterialSlot } from '../src/llm/schemas.js';
+import { quizFormatEnum } from '../src/db/schema.js';
 
-const ALLOWED_FORMATS: QuizFormat[] = [
-  'fact_quiz',
-  'visual_guess',
-  'true_false',
-  'deep_lore',
-  'archetype_test',
-];
+const ALLOWED_FORMATS: readonly QuizFormat[] = quizFormatEnum.enumValues;
 
 const formatArg = (process.argv[2] ?? 'fact_quiz') as QuizFormat;
 if (!ALLOWED_FORMATS.includes(formatArg)) {
