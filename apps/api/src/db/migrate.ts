@@ -10,17 +10,19 @@ const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url)
 
 async function main() {
   const sql = postgres(env.databaseUrl, { prepare: false, max: 1 });
-  const db = drizzle(sql);
 
-  console.log(`▶ Применение миграций из ${migrationsFolder} ...`);
-  await migrate(db, { migrationsFolder });
-  console.log('✔ Миграции применены.');
+  try {
+    const db = drizzle(sql);
 
-  await sql.end({ timeout: 5 });
-  process.exit(0);
+    console.log(`▶ Применение миграций из ${migrationsFolder} ...`);
+    await migrate(db, { migrationsFolder });
+    console.log('✔ Миграции применены.');
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
 }
 
 main().catch((err) => {
   console.error('✖ Ошибка применения миграций:', err);
-  process.exit(1);
+  process.exitCode = 1;
 });
