@@ -13,10 +13,7 @@ import {
   serializeAttempt,
   serializeAttemptQuestion,
 } from './schema.js';
-
-const ErrorShape = Type.Object({
-  error: Type.Object({ code: Type.String(), message: Type.String() }),
-});
+import { ErrorShape } from '../../schemas/error.js';
 
 const IdParams = Type.Object({ id: Type.String({ format: 'uuid' }) });
 

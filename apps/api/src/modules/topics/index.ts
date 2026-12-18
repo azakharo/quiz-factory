@@ -9,6 +9,7 @@ import { createQuizzesForTopic } from '../../jobs/generation/service.js';
 import { listQuizzesByTopic } from '../../jobs/generation/repository.js';
 import { enumSchema } from '../../db/enum-schema.js';
 import { sourceMaterialKindEnum } from '../../db/schema.js';
+import { ErrorShape } from '../../schemas/error.js';
 
 /**
  * Модуль `topics` — Discovery, расчёт trend_score, кэш (ADR §3.1).
@@ -152,7 +153,3 @@ export async function topicsModule(app: FastifyInstance): Promise<void> {
     { prefix: '/topics' },
   );
 }
-
-const ErrorShape = Type.Object({
-  error: Type.Object({ code: Type.String(), message: Type.String() }),
-});

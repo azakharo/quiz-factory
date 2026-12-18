@@ -9,10 +9,7 @@ import { enumSchema } from '../../db/enum-schema.js';
 import { QuizSchema, serializeQuiz } from './schema.js';
 import { changeQuizStatus } from './service.js';
 import { EDITORIAL_QUIZ_STATUSES, type EditorialQuizStatus } from './transitions.js';
-
-const ErrorShape = Type.Object({
-  error: Type.Object({ code: Type.String(), message: Type.String() }),
-});
+import { ErrorShape } from '../../schemas/error.js';
 
 const EditorialStatusSchema = enumSchema(EDITORIAL_QUIZ_STATUSES);
 

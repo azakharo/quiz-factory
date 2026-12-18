@@ -6,10 +6,7 @@ import { createQuestionsService } from './service.js';
 import { QuestionSchema, UpdateQuestionBody, serializeQuestion } from './schema.js';
 import { drizzleAdaptationRepository } from '../adaptation/repository.js';
 import { createEditorialAdaptationHook } from '../adaptation/auto-adapt.js';
-
-const ErrorShape = Type.Object({
-  error: Type.Object({ code: Type.String(), message: Type.String() }),
-});
+import { ErrorShape } from '../../schemas/error.js';
 
 /**
  * Модуль `questions` — CRUD вопросов, верификация (ADR §3.3, PRD §4.5).
