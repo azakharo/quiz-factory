@@ -25,16 +25,7 @@ export const TopicSchema = Type.Object({
 /** Сериализация темы в JSON-совместимый вид (Date → ISO string). */
 export function serializeTopic(t: TopicWithPopularity) {
   return {
-    id: t.id,
-    title: t.title,
-    source: t.source,
-    upvotes: t.upvotes,
-    comments: t.comments,
-    postUrl: t.postUrl,
-    hoursAgo: t.hoursAgo,
-    trendScore: t.trendScore,
-    imageUrl: t.imageUrl,
+    ...t,
     discoveredAt: t.discoveredAt.toISOString(),
-    popularityExplanation: t.popularityExplanation,
   };
 }

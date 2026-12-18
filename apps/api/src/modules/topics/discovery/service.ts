@@ -24,7 +24,7 @@ import { createHash } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { env } from '../../../config/env.js';
 import { db } from '../../../db/client.js';
-import { sourceMaterials, topics, type SourceMaterialKind } from '../../../db/schema.js';
+import { sourceMaterials, topics, type SourceMaterial, type Topic } from '../../../db/schema.js';
 import { calcTrendScore, hoursSince } from './trend-score.js';
 import {
   createHabrClient,
@@ -40,23 +40,12 @@ import { globalFetch, type HttpGet } from './http-transport.js';
 export const DISCOVERY_USER_AGENT = env.discoveryUserAgent;
 
 /** Сырая тема, собранная discovery-слоем (до персиста). */
-export interface DiscoveredTopic {
-  title: string;
-  source: string;
-  upvotes: number;
-  comments: number;
-  postUrl: string;
-  hoursAgo: number;
-  trendScore: number;
-  imageUrl: string | null;
-  sourceMaterials: Array<{
-    kind: SourceMaterialKind;
-    content: string;
-    sourceUrl: string;
-    imageUrl?: string | null;
-    license?: string | null;
-  }>;
-}
+export type DiscoveredTopic = Omit<Topic, 'id' | 'discoveredAt'> & {
+  sourceMaterials: Array<
+    Pick<SourceMaterial, 'kind' | 'content' | 'sourceUrl'> &
+      Partial<Pick<SourceMaterial, 'imageUrl' | 'license'>>
+  >;
+};
 
 export interface RefreshResult {
   /** Сколько новых тем было реально сохранено в БД. */

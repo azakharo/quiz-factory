@@ -7,20 +7,10 @@
 
 import { eq } from 'drizzle-orm';
 import { db } from '../../../db/client.js';
-import { sourceMaterials, topics } from '../../../db/schema.js';
+import { sourceMaterials, topics, type Topic } from '../../../db/schema.js';
 
 /** Тема с обоснованием популярности (для детального эндпойнта). */
-export interface TopicWithPopularity {
-  id: string;
-  title: string;
-  source: string;
-  upvotes: number;
-  comments: number;
-  postUrl: string;
-  hoursAgo: number;
-  trendScore: number;
-  imageUrl: string | null;
-  discoveredAt: Date;
+export interface TopicWithPopularity extends Topic {
   /** Человекочитаемое обоснование, почему тема популярна (PRD §4.1). */
   popularityExplanation: string;
 }
@@ -49,7 +39,7 @@ export async function listMaterialsByTopic(topicId: string) {
     .orderBy(sourceMaterials.createdAt);
 }
 
-function toTopicWithPopularity(row: typeof topics.$inferSelect): TopicWithPopularity {
+function toTopicWithPopularity(row: Topic): TopicWithPopularity {
   return {
     ...row,
     popularityExplanation: buildPopularityExplanation(row),
@@ -61,8 +51,9 @@ function toTopicWithPopularity(row: typeof topics.$inferSelect): TopicWithPopula
  * прозрачное объяснение, почему она считается популярной (метрики
  * активности, источник, время публикации)»).
  */
-function buildPopularityExplanation(row: typeof topics.$inferSelect): string {
-  const ageWord = row.hoursAgo === 1 ? 'час назад' : row.hoursAgo < 5 ? 'часа назад' : 'часов назад';
+function buildPopularityExplanation(row: Topic): string {
+  const ageWord =
+    row.hoursAgo === 1 ? 'час назад' : row.hoursAgo < 5 ? 'часа назад' : 'часов назад';
   return (
     `Тема из ${row.source}: ${row.upvotes} плюс-голосов и ${row.comments} комментариев ` +
     `за ~${row.hoursAgo} ${ageWord}. Trend Score = ${row.trendScore} ` +
