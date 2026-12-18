@@ -5,7 +5,7 @@
  * discovery-сервиса (write-side), чтобы роуты не зависели от HTTP-клиентов.
  */
 
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { db } from '../../../db/client.js';
 import { sourceMaterials, topics, type Topic } from '../../../db/schema.js';
 
@@ -17,10 +17,8 @@ export interface TopicWithPopularity extends Topic {
 
 /** Список тем, отсортированный по убыванию trend_score. */
 export async function listTopics(): Promise<TopicWithPopularity[]> {
-  const rows = await db.select().from(topics).orderBy(topics.trendScore);
-  // Drizzle orderBy по умолчанию ASC; переворачиваем для DESC.
-  const sorted = [...rows].sort((a, b) => b.trendScore - a.trendScore);
-  return sorted.map(toTopicWithPopularity);
+  const rows = await db.select().from(topics).orderBy(desc(topics.trendScore));
+  return rows.map(toTopicWithPopularity);
 }
 
 /** Одна тема по id. */
