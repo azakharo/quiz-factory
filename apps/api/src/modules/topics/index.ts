@@ -4,11 +4,9 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { getTopicById, listMaterialsByTopic, listTopics } from './discovery/repository.js';
 import { createDiscoveryService, type RefreshResult } from './discovery/service.js';
 import { QuizSchema, serializeQuiz } from '../quizzes/schema.js';
-import { serializeTopic, TopicSchema } from './schema.js';
+import { serializeTopic, TopicSchema, MaterialSchema, serializeMaterial } from './schema.js';
 import { createQuizzesForTopic } from '../../jobs/generation/service.js';
 import { listQuizzesByTopic } from '../../jobs/generation/repository.js';
-import { enumSchema } from '../../db/enum-schema.js';
-import { sourceMaterialKindEnum } from '../../db/schema.js';
 import { ErrorShape } from '../../schemas/error.js';
 
 /**
@@ -24,17 +22,6 @@ import { ErrorShape } from '../../schemas/error.js';
  * source_materials делегирует сюда — отдельный модуль зарезервирован для
  * будущих операций над материалами).
  */
-
-const MaterialSchema = Type.Object({
-  id: Type.String({ format: 'uuid' }),
-  topicId: Type.String({ format: 'uuid' }),
-  kind: enumSchema(sourceMaterialKindEnum.enumValues),
-  content: Type.String(),
-  sourceUrl: Type.String(),
-  imageUrl: Type.Union([Type.String(), Type.Null()]),
-  license: Type.Union([Type.String(), Type.Null()]),
-  createdAt: Type.String({ format: 'date-time' }),
-});
 
 const RefreshResponseSchema = Type.Object({
   saved: Type.Integer(),
@@ -101,11 +88,7 @@ export async function topicsModule(app: FastifyInstance): Promise<void> {
               .send({ error: { code: 'NOT_FOUND', message: 'Topic not found' } });
           }
           const materials = await listMaterialsByTopic(req.params.id);
-          return materials.map((m) => ({
-            ...m,
-            kind: m.kind,
-            createdAt: m.createdAt.toISOString(),
-          }));
+          return materials.map(serializeMaterial);
         },
       );
 

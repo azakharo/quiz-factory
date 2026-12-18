@@ -1,11 +1,14 @@
 /**
- * HTTP-схема и сериализация темы (Этап 3).
+ * HTTP-схема и сериализация темы и её исходных материалов (Этап 3).
  *
- * Вынесено из `index.ts`, потому что тема нужна в ответах нескольких
- * модулей (topics, player, attempts review): дублировать схему нельзя.
+ * `TopicSchema` вынесена из `index.ts`, потому что тема нужна в ответах
+ * нескольких модулей (topics, player, attempts review). `MaterialSchema`
+ * пока используется только в `topics`, но держим рядом с темой.
  */
 
 import { Type } from '@sinclair/typebox';
+import { enumSchema } from '../../db/enum-schema.js';
+import { sourceMaterialKindEnum, type SourceMaterial } from '../../db/schema.js';
 import type { TopicWithPopularity } from './discovery/repository.js';
 
 export const TopicSchema = Type.Object({
@@ -22,10 +25,29 @@ export const TopicSchema = Type.Object({
   popularityExplanation: Type.String(),
 });
 
+export const MaterialSchema = Type.Object({
+  id: Type.String({ format: 'uuid' }),
+  topicId: Type.String({ format: 'uuid' }),
+  kind: enumSchema(sourceMaterialKindEnum.enumValues),
+  content: Type.String(),
+  sourceUrl: Type.String(),
+  imageUrl: Type.Union([Type.String(), Type.Null()]),
+  license: Type.Union([Type.String(), Type.Null()]),
+  createdAt: Type.String({ format: 'date-time' }),
+});
+
 /** Сериализация темы в JSON-совместимый вид (Date → ISO string). */
 export function serializeTopic(t: TopicWithPopularity) {
   return {
     ...t,
     discoveredAt: t.discoveredAt.toISOString(),
+  };
+}
+
+/** Сериализация исходного материала (Date → ISO string). */
+export function serializeMaterial(m: SourceMaterial) {
+  return {
+    ...m,
+    createdAt: m.createdAt.toISOString(),
   };
 }
