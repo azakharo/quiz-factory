@@ -13,6 +13,9 @@ import type { ApiErrorBody } from '@quiz-factory/shared';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
+/** Для `POST /topics/refresh`: живой парсинг Хабра + картинок дольше обычного запроса. */
+export const REFRESH_REQUEST_TIMEOUT_MS = 120_000;
+
 export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? '/api';
 
 export const http = axios.create({
@@ -57,6 +60,9 @@ export function toApiError(error: unknown): ApiError {
 
     if (hasErrorBody(body)) {
       return new ApiError(status, body.error.code, body.error.message, body.error.details);
+    }
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      return new ApiError(0, 'TIMEOUT', 'Превышено время ожидания ответа сервера');
     }
     if (status === 0) {
       return new ApiError(0, 'NETWORK_ERROR', 'Сервер API недоступен');

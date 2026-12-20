@@ -62,6 +62,8 @@ export interface RefreshResult {
 export interface PersistResult {
   created: number;
   updated: number;
+  /** id тем, затронутых текущим refresh (их материалы уже свежие). */
+  touchedTopicIds?: string[];
 }
 
 export interface DiscoveryService {
@@ -115,10 +117,16 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
               : 'no live topics returned';
           return { saved: 0, updated: 0, source: 'cache', fallbackReason: reason };
         }
-        const { created, updated } = await persist(discovered);
+        const { created, updated, touchedTopicIds } = await persist(discovered);
         // Добор фактуры для тем, которые уже есть в БД, но выпали из текущего
         // top-фида (иначе они навсегда останутся без source_materials).
-        const backfilled = await backfillMissingMaterials(habr, httpGet);
+        // Темы, только что полученные из live-фида, пропускаем: их материалы
+        // и дедуп картинок уже собраны в collectDiscoveredTopics.
+        const backfilled = await backfillMissingMaterials(
+          habr,
+          httpGet,
+          new Set(touchedTopicIds ?? []),
+        );
         return { saved: created, updated: updated + backfilled, source: 'live' };
       } catch (err) {
         // Фоллбэк: при сетевом сбое просто не сохраняем ничего и возвращаем
@@ -155,98 +163,101 @@ export async function collectDiscoveredTopics(
     return { topics: out, errors };
   }
 
-  for (const post of posts) {
-    const hoursAgo = post.createdUtc > 0 ? hoursSince(post.createdUtc) : 0;
-    const trendScore = calcTrendScore(post.upvotes, post.comments, hoursAgo);
+  const collected = await Promise.all(
+    posts.map(async (post): Promise<DiscoveredTopic> => {
+      const hoursAgo = post.createdUtc > 0 ? hoursSince(post.createdUtc) : 0;
+      const trendScore = calcTrendScore(post.upvotes, post.comments, hoursAgo);
 
-    // Основной источник фактуры — тело статьи Хабра (ADR §3.1).
-    const paragraphs = htmlToParagraphs(post.textHtml);
-    const sourceMaterials: DiscoveredTopic['sourceMaterials'] = paragraphs.map((content) => ({
-      kind: 'text' as const,
-      content,
-      sourceUrl: post.postUrl,
-    }));
-    // В статье Хабра обычно несколько иллюстраций; одной lead-картинки мало:
-    // visual_guess-опроснику нужен свой образ на каждый вопрос.
-    const habrImages = await uniqueImageUrlsByContent(
-      collectHabrImages(post.textHtml, post.thumbnailUrl),
-      httpGet,
-    );
-    for (const [index, imageUrl] of habrImages.entries()) {
-      sourceMaterials.push({
-        kind: 'image',
-        content: `Иллюстрация ${index + 1} к статье «${post.title}» (Хабр).`,
+      // Основной источник фактуры — тело статьи Хабра (ADR §3.1).
+      const paragraphs = htmlToParagraphs(post.textHtml);
+      const sourceMaterials: DiscoveredTopic['sourceMaterials'] = paragraphs.map((content) => ({
+        kind: 'text' as const,
+        content,
         sourceUrl: post.postUrl,
-        imageUrl,
-        license: 'Habr',
-      });
-    }
-
-    // Wikipedia/Commons — вторичные, best-effort. Не дёргаем Wikipedia, если
-    // текст уже есть из Хабра, и не дёргаем Commons, если картинка уже есть.
-    let wikiArticle: Awaited<ReturnType<WikipediaClient['fetchArticle']>> = null;
-    if (paragraphs.length === 0) {
-      try {
-        wikiArticle = await wikipedia.fetchArticle(post.title);
-      } catch {
-        wikiArticle = null;
-      }
-      if (wikiArticle?.introExtract) {
-        sourceMaterials.push({
-          kind: 'text',
-          content: wikiArticle.introExtract.split('\n')[0] ?? wikiArticle.introExtract,
-          sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
-        });
-      }
-    }
-
-    let commonsImage: Awaited<ReturnType<CommonsClient['searchImage']>> = null;
-    if (!post.thumbnailUrl) {
-      try {
-        commonsImage = await commons.searchImage(post.title);
-      } catch {
-        commonsImage = null;
-      }
-      if (commonsImage) {
+      }));
+      // В статье Хабра обычно несколько иллюстраций; одной lead-картинки мало:
+      // visual_guess-опроснику нужен свой образ на каждый вопрос.
+      const habrImages = await uniqueImageUrlsByContent(
+        collectHabrImages(post.textHtml, post.thumbnailUrl),
+        httpGet,
+      );
+      for (const [index, imageUrl] of habrImages.entries()) {
         sourceMaterials.push({
           kind: 'image',
-          content: commonsImage.title
-            ? `Изображение: ${commonsImage.title}`
-            : 'Изображение из Wikimedia Commons',
-          sourceUrl:
-            commonsImage.descriptionUrl ??
-            `https://commons.wikimedia.org/wiki/${commonsImage.title}`,
-          imageUrl: commonsImage.thumbUrl,
-          license: commonsImage.license,
+          content: `Иллюстрация ${index + 1} к статье «${post.title}» (Хабр).`,
+          sourceUrl: post.postUrl,
+          imageUrl,
+          license: 'Habr',
         });
       }
-    }
 
-    if (!post.thumbnailUrl && wikiArticle?.thumbnailUrl) {
-      sourceMaterials.push({
-        kind: 'image',
-        content: `Изображение статьи «${wikiArticle.title}» (Wikipedia).`,
-        sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
-        imageUrl: wikiArticle.thumbnailUrl,
-        license: 'Wikipedia thumbnail',
-      });
-    }
+      // Wikipedia/Commons — вторичные, best-effort. Не дёргаем Wikipedia, если
+      // текст уже есть из Хабра, и не дёргаем Commons, если картинка уже есть.
+      let wikiArticle: Awaited<ReturnType<WikipediaClient['fetchArticle']>> = null;
+      if (paragraphs.length === 0) {
+        try {
+          wikiArticle = await wikipedia.fetchArticle(post.title);
+        } catch {
+          wikiArticle = null;
+        }
+        if (wikiArticle?.introExtract) {
+          sourceMaterials.push({
+            kind: 'text',
+            content: wikiArticle.introExtract.split('\n')[0] ?? wikiArticle.introExtract,
+            sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
+          });
+        }
+      }
 
-    const imageUrl =
-      post.thumbnailUrl ?? commonsImage?.thumbUrl ?? wikiArticle?.thumbnailUrl ?? null;
+      let commonsImage: Awaited<ReturnType<CommonsClient['searchImage']>> = null;
+      if (!post.thumbnailUrl) {
+        try {
+          commonsImage = await commons.searchImage(post.title);
+        } catch {
+          commonsImage = null;
+        }
+        if (commonsImage) {
+          sourceMaterials.push({
+            kind: 'image',
+            content: commonsImage.title
+              ? `Изображение: ${commonsImage.title}`
+              : 'Изображение из Wikimedia Commons',
+            sourceUrl:
+              commonsImage.descriptionUrl ??
+              `https://commons.wikimedia.org/wiki/${commonsImage.title}`,
+            imageUrl: commonsImage.thumbUrl,
+            license: commonsImage.license,
+          });
+        }
+      }
 
-    out.push({
-      title: post.title,
-      source: post.source,
-      upvotes: post.upvotes,
-      comments: post.comments,
-      postUrl: post.postUrl,
-      hoursAgo,
-      trendScore,
-      imageUrl,
-      sourceMaterials,
-    });
-  }
+      if (!post.thumbnailUrl && wikiArticle?.thumbnailUrl) {
+        sourceMaterials.push({
+          kind: 'image',
+          content: `Изображение статьи «${wikiArticle.title}» (Wikipedia).`,
+          sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
+          imageUrl: wikiArticle.thumbnailUrl,
+          license: 'Wikipedia thumbnail',
+        });
+      }
+
+      const imageUrl =
+        post.thumbnailUrl ?? commonsImage?.thumbUrl ?? wikiArticle?.thumbnailUrl ?? null;
+
+      return {
+        title: post.title,
+        source: post.source,
+        upvotes: post.upvotes,
+        comments: post.comments,
+        postUrl: post.postUrl,
+        hoursAgo,
+        trendScore,
+        imageUrl,
+        sourceMaterials,
+      };
+    }),
+  );
+  out.push(...collected);
 
   return { topics: out, errors };
 }
@@ -257,7 +268,12 @@ export async function collectDiscoveredTopics(
  * Материалы берутся из тела статьи Хабра по id из `postUrl` (kek/v2) — нужно
  * для тем, которые уже сохранены, но выпали из текущего top-фида.
  */
-async function backfillMissingMaterials(habr: HabrClient, httpGet: HttpGet): Promise<number> {
+async function backfillMissingMaterials(
+  habr: HabrClient,
+  httpGet: HttpGet,
+  /** Темы, уже обновлённые текущим refresh — их не трогаем повторно. */
+  skipTopicIds: Set<string> = new Set(),
+): Promise<number> {
   if (!habr.fetchMetrics) return 0;
 
   const rows = await db
@@ -266,6 +282,7 @@ async function backfillMissingMaterials(habr: HabrClient, httpGet: HttpGet): Pro
   let count = 0;
 
   for (const row of rows) {
+    if (skipTopicIds.has(row.id)) continue;
     // Старые темы могли получить дубли изображений, когда Habr отдаёт один и
     // тот же файл под разными URL (lead-image и картинка в теле статьи).
     await dedupeStoredImages(row.id, httpGet);
@@ -355,13 +372,36 @@ async function dedupeStoredImages(topicId: string, httpGet: HttpGet): Promise<vo
   await db.delete(sourceMaterials).where(inArray(sourceMaterials.id, staleIds));
 }
 
+/**
+ * Кэш SHA-256 скачанных изображений по транспорту. URL картинок Хабра
+ * стабильны, поэтому повторный refresh не должен заново скачивать те же файлы
+ * ради дедупа. WeakMap — чтобы кэши разных транспортов (тесты) не смешивались.
+ */
+const imageHashCaches = new WeakMap<HttpGet, Map<string, string>>();
+const IMAGE_HASH_CACHE_LIMIT = 1000;
+
+function hashCacheFor(httpGet: HttpGet): Map<string, string> {
+  let cache = imageHashCaches.get(httpGet);
+  if (!cache) {
+    cache = new Map<string, string>();
+    imageHashCaches.set(httpGet, cache);
+  }
+  return cache;
+}
+
 /** SHA-256 тела изображения; `null`, если скачать не удалось. */
 async function imageContentHash(url: string, httpGet: HttpGet): Promise<string | null> {
+  const cache = hashCacheFor(httpGet);
+  const cached = cache.get(url);
+  if (cached) return cached;
   try {
     const res = await httpGet(url, { headers: { 'User-Agent': DISCOVERY_USER_AGENT } });
     if (!res.ok || !res.arrayBuffer) return null;
     const bytes = Buffer.from(await res.arrayBuffer());
-    return createHash('sha256').update(bytes).digest('hex');
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    if (cache.size >= IMAGE_HASH_CACHE_LIMIT) cache.clear();
+    cache.set(url, hash);
+    return hash;
   } catch {
     return null;
   }
@@ -402,6 +442,7 @@ async function uniqueImageUrlsByContent(urls: string[], httpGet?: HttpGet): Prom
 export async function persistTopics(discovered: DiscoveredTopic[]): Promise<PersistResult> {
   let created = 0;
   let updated = 0;
+  const touchedTopicIds: string[] = [];
   for (const t of discovered) {
     const existing = await db
       .select({ id: topics.id })
@@ -422,6 +463,7 @@ export async function persistTopics(discovered: DiscoveredTopic[]): Promise<Pers
         })
         .where(eq(topics.id, existingId));
       await backfillMaterials(existingId, t.sourceMaterials);
+      touchedTopicIds.push(existingId);
       updated++;
       continue;
     }
@@ -442,9 +484,10 @@ export async function persistTopics(discovered: DiscoveredTopic[]): Promise<Pers
     if (!row) continue;
 
     await backfillMaterials(row.id, t.sourceMaterials);
+    touchedTopicIds.push(row.id);
     created++;
   }
-  return { created, updated };
+  return { created, updated, touchedTopicIds };
 }
 
 /** Вставляет материалы темы, пропуская уже существующие (по content и imageUrl). */

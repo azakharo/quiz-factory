@@ -18,9 +18,16 @@ export type HttpGet = (
   arrayBuffer?: () => Promise<ArrayBuffer>;
 }>;
 
+/**
+ * Таймаут одного внешнего GET. Без него зависший Habr/Wikipedia/картинка
+ * держит `POST /topics/refresh` бесконечно и запрос рвётся по таймауту
+ * клиента, хотя сервер продолжает работу.
+ */
+export const DISCOVERY_HTTP_TIMEOUT_MS = 15_000;
+
 /** Обёртка над глобальным fetch с сигнатурой HttpGet (для DI в тестах). */
 export const globalFetch: HttpGet = async (url, init) => {
-  const res = await fetch(url, init);
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(DISCOVERY_HTTP_TIMEOUT_MS) });
   return {
     ok: res.ok,
     status: res.status,

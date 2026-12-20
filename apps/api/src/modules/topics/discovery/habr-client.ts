@@ -95,48 +95,49 @@ export function createHabrClient(
       const xml = await res.text();
       const items = parseRssItems(xml).slice(0, limit);
 
-      // Обогащаем каждую статью метриками из kek/v2; сбой одной статьи не
-      // должен валить весь discovery — fallback на RSS-данные (без метрик).
-      const out: RawHabrPost[] = [];
-      for (const item of items) {
-        const id = extractArticleId(item.guid);
-        if (!id) continue;
+      // Обогащаем статьи метриками из kek/v2 параллельно; сбой одной
+      // статьи не должен валить весь discovery — fallback на RSS-данные.
+      const enriched = await Promise.all(
+        items.map(async (item): Promise<RawHabrPost | null> => {
+          const id = extractArticleId(item.guid);
+          if (!id) return null;
 
-        let metrics: HabrMetrics;
-        try {
-          metrics = await kek.fetchMetrics(id);
-        } catch {
-          // Fallback: статья сохранится без точных метрик (0 upvotes,
-          // 0 comments), но источник останется. hoursAgo — из RSS pubDate.
-          metrics = {
-            upvotes: 0,
-            comments: 0,
-            thumbnailUrl: null,
-            source: firstCategory(item.categories) ?? 'Хабр',
-            createdUtc: parsePubDateToUnix(item.pubDate),
-            textHtml: null,
+          let metrics: HabrMetrics;
+          try {
+            metrics = await kek.fetchMetrics(id);
+          } catch {
+            // Fallback: статья сохранится без точных метрик (0 upvotes,
+            // 0 comments), но источник останется. hoursAgo — из RSS pubDate.
+            metrics = {
+              upvotes: 0,
+              comments: 0,
+              thumbnailUrl: null,
+              source: firstCategory(item.categories) ?? 'Хабр',
+              createdUtc: parsePubDateToUnix(item.pubDate),
+              textHtml: null,
+            };
+          }
+
+          // Приоритет source: первый <category> из RSS (чистая категория),
+          // затем kek/v2 hubs[0].title (может быть корпоративным блогом),
+          // затем 'Хабр'.
+          const rssCategory = firstCategory(item.categories);
+          const source = rssCategory ?? metrics.source;
+
+          return {
+            id,
+            title: item.title,
+            source,
+            upvotes: metrics.upvotes,
+            comments: metrics.comments,
+            postUrl: stripUtm(item.link),
+            createdUtc: metrics.createdUtc,
+            thumbnailUrl: metrics.thumbnailUrl,
+            textHtml: metrics.textHtml,
           };
-        }
-
-        // Приоритет source: первый <category> из RSS (чистая категория),
-        // затем kek/v2 hubs[0].title (может быть корпоративным блогом),
-        // затем 'Хабр'.
-        const rssCategory = firstCategory(item.categories);
-        const source = rssCategory ?? metrics.source;
-
-        out.push({
-          id,
-          title: item.title,
-          source,
-          upvotes: metrics.upvotes,
-          comments: metrics.comments,
-          postUrl: stripUtm(item.link),
-          createdUtc: metrics.createdUtc,
-          thumbnailUrl: metrics.thumbnailUrl,
-          textHtml: metrics.textHtml,
-        });
-      }
-      return out;
+        }),
+      );
+      return enriched.filter((post): post is RawHabrPost => post !== null);
     },
   };
 }

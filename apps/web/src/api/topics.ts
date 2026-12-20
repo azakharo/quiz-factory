@@ -5,7 +5,7 @@ import type {
   TopicDto,
 } from '@quiz-factory/shared';
 import type { Quiz, SourceMaterial, Topic } from '../types/models';
-import { http } from './http';
+import { http, REFRESH_REQUEST_TIMEOUT_MS } from './http';
 import { toQuiz, toSourceMaterial, toTopic } from './mappers';
 
 /** Клиент модуля `topics` (Этап 3) и запуска генерации по теме (Этап 5). */
@@ -17,7 +17,11 @@ export async function fetchTopics(): Promise<Topic[]> {
 
 /** `POST /topics/refresh` — живой парсинг источника либо кэш-фоллбэк. */
 export async function refreshTopics(): Promise<RefreshTopicsResultDto> {
-  const { data } = await http.post<RefreshTopicsResultDto>('/topics/refresh');
+  const { data } = await http.post<RefreshTopicsResultDto>(
+    '/topics/refresh',
+    undefined,
+    { timeout: REFRESH_REQUEST_TIMEOUT_MS },
+  );
   return data;
 }
 
