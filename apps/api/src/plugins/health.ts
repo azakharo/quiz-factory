@@ -25,6 +25,9 @@ export function registerHealthRoute(app: FastifyInstance): void {
   typedApp.get(
     '/health',
     {
+      // Healthcheck поллится часто: info-логи запроса/ответа только шумят.
+      // Уровень warn оставляет ошибки, но убирает рутину.
+      logLevel: 'warn',
       schema: { response: { 200: HealthResponseSchema } },
     },
     async () => {
