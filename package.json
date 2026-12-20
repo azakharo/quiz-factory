@@ -9,7 +9,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm run dev -w @quiz-factory/api\" \"npm run dev -w @quiz-factory/web\"",
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm run dev -w @quiz-factory/api\" \"wait-on --timeout 60s tcp:127.0.0.1:4000 && npm run dev -w @quiz-factory/web\"",
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -32,7 +32,8 @@
     "eslint-config-prettier": "10.2.0",
     "prettier": "3.4.2",
     "typescript": "5.7.3",
-    "typescript-eslint": "8.75.0"
+    "typescript-eslint": "8.75.0",
+    "wait-on": "9.5.1"
   },
   "engines": {
     "node": ">=20.0.0",
