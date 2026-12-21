@@ -86,7 +86,7 @@ describe('buildUserPrompt', () => {
     expect(u).toContain(materials[0]?.sourceUrl ?? '');
   });
 
-  it('уваживает questionsCount', () => {
+  it('учитывает questionsCount', () => {
     const u = buildUserPrompt({ ...baseOpts, questionsCount: 7 });
     expect(u).toContain('7 вопросов');
   });

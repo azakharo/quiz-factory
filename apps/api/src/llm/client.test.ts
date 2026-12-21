@@ -53,7 +53,8 @@ function errResponse(
   };
 }
 
-/** Мок транспорта: возвращает заданные ответы по порядку вызова. */function makeMock(responses: Array<HttpResponse | Error>): HttpPost & { callCount: number } {
+/** Мок транспорта: возвращает заданные ответы по порядку вызова. */
+function makeMock(responses: Array<HttpResponse | Error>): HttpPost & { callCount: number } {
   let i = 0;
   const fn = async (): Promise<HttpResponse> => {
     const r = responses[i];
