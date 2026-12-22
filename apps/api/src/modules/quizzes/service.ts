@@ -6,7 +6,7 @@
  */
 
 import type { Quiz } from '../../db/schema.js';
-import { getQuizById, updateQuizStatus } from '../../jobs/generation/repository.js';
+import { getQuizById, updateQuizStatus } from './repository.js';
 import { canTransitionQuizStatus, type EditorialQuizStatus } from './transitions.js';
 
 export type ChangeQuizStatusResult =

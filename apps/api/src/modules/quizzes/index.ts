@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { Type } from '@sinclair/typebox';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { regenerateQuiz, retryQuizGeneration } from '../../jobs/generation/service.js';
-import { getQuizById } from '../../jobs/generation/repository.js';
+import { getQuizById } from './repository.js';
 import { drizzleQuestionsRepository } from '../questions/repository.js';
 import { QuestionSchema, serializeQuestion } from '../questions/schema.js';
 import { enumSchema } from '../../db/enum-schema.js';

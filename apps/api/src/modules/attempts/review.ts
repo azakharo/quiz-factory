@@ -12,7 +12,7 @@
  */
 
 import type { Question, Quiz, QuizAttempt } from '../../db/schema.js';
-import { getQuizById, listQuizzesByTopic } from '../../jobs/generation/repository.js';
+import { getQuizById, listQuizzesByTopic } from '../quizzes/repository.js';
 import { getTopicById, type TopicWithPopularity } from '../topics/discovery/repository.js';
 import { drizzleQuestionsRepository } from '../questions/repository.js';
 import { drizzleAttemptsRepository } from './repository.js';

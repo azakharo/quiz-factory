@@ -8,12 +8,12 @@
 import type { Quiz } from '../../db/schema.js';
 import { enqueueGenerationJob } from './queue.js';
 import {
-  drizzleGenerationRepository,
   getQuizById,
   insertGeneratingQuizzes,
   markQuizRegenerating,
   markQuizRetrying,
-} from './repository.js';
+} from '../../modules/quizzes/repository.js';
+import { drizzleGenerationRepository } from './repository.js';
 
 export type CreateQuizzesResult = { kind: 'ok'; quizzes: Quiz[] } | { kind: 'not_found' };
 

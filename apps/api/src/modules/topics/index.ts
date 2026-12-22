@@ -6,7 +6,7 @@ import { createDiscoveryService, type RefreshResult } from './discovery/service.
 import { QuizSchema, serializeQuiz } from '../quizzes/schema.js';
 import { serializeTopic, TopicSchema, MaterialSchema, serializeMaterial } from './schema.js';
 import { createQuizzesForTopic } from '../../jobs/generation/service.js';
-import { listQuizzesByTopic } from '../../jobs/generation/repository.js';
+import { listQuizzesByTopic } from '../quizzes/repository.js';
 import { ErrorShape } from '../../schemas/error.js';
 
 /**

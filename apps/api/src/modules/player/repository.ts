@@ -9,7 +9,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { questions, quizzes, type Quiz } from '../../db/schema.js';
-import { getQuizById } from '../../jobs/generation/repository.js';
+import { getQuizById } from '../quizzes/repository.js';
 import { getTopicById, listTopics } from '../topics/discovery/repository.js';
 import type {
   PlayerCatalogRepository,
