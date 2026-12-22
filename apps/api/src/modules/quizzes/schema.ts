@@ -5,7 +5,7 @@
  * и `POST /quizzes/:id/retry`. Date → ISO string на границе API.
  */
 
-import { Type } from '@sinclair/typebox';
+import { Type, type Static } from '@sinclair/typebox';
 import { enumSchema } from '../../db/enum-schema.js';
 import {
   generationStageEnum,
@@ -37,7 +37,7 @@ export const QuizSchema = Type.Object({
 });
 
 /** JSON-совместимый вид опросника для ответа API. */
-export function serializeQuiz(quiz: Quiz) {
+export function serializeQuiz(quiz: Quiz): Static<typeof QuizSchema> {
   return {
     id: quiz.id,
     topicId: quiz.topicId,

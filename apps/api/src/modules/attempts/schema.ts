@@ -7,7 +7,7 @@
  * границе API.
  */
 
-import { Type } from '@sinclair/typebox';
+import { Type, type Static } from '@sinclair/typebox';
 import { enumSchema } from '../../db/enum-schema.js';
 import {
   difficultyEnum,
@@ -94,7 +94,9 @@ export const AttemptDetailSchema = Type.Object({
 /** Разбирает сохранённый `result`; `in_progress` → null. */
 export { parseAttemptResult } from './service.js';
 
-export function serializeAttemptQuestion(question: Question) {
+export function serializeAttemptQuestion(
+  question: Question,
+): Static<typeof AttemptQuestionSchema> {
   return {
     id: question.id,
     text: question.text,
@@ -104,7 +106,10 @@ export function serializeAttemptQuestion(question: Question) {
   };
 }
 
-export function serializeAttempt(attempt: QuizAttempt, mechanic: QuizMechanic) {
+export function serializeAttempt(
+  attempt: QuizAttempt,
+  mechanic: QuizMechanic,
+): Static<typeof AttemptDetailSchema> {
   return {
     id: attempt.id,
     quizId: attempt.quizId,
@@ -120,7 +125,10 @@ export function serializeAttempt(attempt: QuizAttempt, mechanic: QuizMechanic) {
   };
 }
 
-export function serializeAnswerFeedback(attemptId: string, feedback: AnswerFeedback) {
+export function serializeAnswerFeedback(
+  attemptId: string,
+  feedback: AnswerFeedback,
+): Static<typeof AnswerFeedbackResponse> {
   return {
     attemptId,
     questionId: feedback.questionId,

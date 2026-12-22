@@ -6,7 +6,7 @@
  * пока используется только в `topics`, но держим рядом с темой.
  */
 
-import { Type } from '@sinclair/typebox';
+import { Type, type Static } from '@sinclair/typebox';
 import { enumSchema } from '../../db/enum-schema.js';
 import { sourceMaterialKindEnum, type SourceMaterial } from '../../db/schema.js';
 import type { TopicWithPopularity } from './discovery/repository.js';
@@ -37,7 +37,7 @@ export const MaterialSchema = Type.Object({
 });
 
 /** Сериализация темы в JSON-совместимый вид (Date → ISO string). */
-export function serializeTopic(t: TopicWithPopularity) {
+export function serializeTopic(t: TopicWithPopularity): Static<typeof TopicSchema> {
   return {
     ...t,
     discoveredAt: t.discoveredAt.toISOString(),
@@ -45,7 +45,7 @@ export function serializeTopic(t: TopicWithPopularity) {
 }
 
 /** Сериализация исходного материала (Date → ISO string). */
-export function serializeMaterial(m: SourceMaterial) {
+export function serializeMaterial(m: SourceMaterial): Static<typeof MaterialSchema> {
   return {
     ...m,
     createdAt: m.createdAt.toISOString(),

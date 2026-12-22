@@ -6,7 +6,7 @@
  * `parseAttemptResult`).
  */
 
-import { Type } from '@sinclair/typebox';
+import { Type, type Static } from '@sinclair/typebox';
 import { QuestionSchema, serializeQuestion } from '../questions/schema.js';
 import { QuizSchema, serializeQuiz } from '../quizzes/schema.js';
 import { serializeTopic, TopicSchema } from '../topics/schema.js';
@@ -21,7 +21,9 @@ export const AttemptReviewSchema = Type.Object({
   relatedQuizzes: Type.Array(QuizSchema),
 });
 
-export function serializeAttemptReview(review: AttemptReview) {
+export function serializeAttemptReview(
+  review: AttemptReview,
+): Static<typeof AttemptReviewSchema> {
   return {
     attempt: serializeAttempt(review.attempt, review.quiz.mechanic),
     quiz: serializeQuiz(review.quiz),

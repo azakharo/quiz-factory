@@ -4,7 +4,7 @@
  * Date → ISO string на границе API; значения журнала уже хранятся строками.
  */
 
-import { Type } from '@sinclair/typebox';
+import { Type, type Static } from '@sinclair/typebox';
 import { enumSchema } from '../../db/enum-schema.js';
 import { difficultyEnum, type AdaptationLog, type AdaptationProfile } from '../../db/schema.js';
 
@@ -47,7 +47,9 @@ export const AdaptationLogsResponse = Type.Object({
   logs: Type.Array(AdaptationLogSchema),
 });
 
-export function serializeProfile(profile: AdaptationProfile) {
+export function serializeProfile(
+  profile: AdaptationProfile,
+): Static<typeof AdaptationProfileSchema> {
   return {
     id: profile.id,
     name: profile.name,
@@ -61,7 +63,7 @@ export function serializeProfile(profile: AdaptationProfile) {
   };
 }
 
-export function serializeLog(log: AdaptationLog) {
+export function serializeLog(log: AdaptationLog): Static<typeof AdaptationLogSchema> {
   return {
     id: log.id,
     profileId: log.profileId,

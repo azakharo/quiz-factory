@@ -5,7 +5,7 @@
  * контракт плеера не заводит второй набор полей для тех же сущностей.
  */
 
-import { Type } from '@sinclair/typebox';
+import { Type, type Static } from '@sinclair/typebox';
 import { QuizSchema, serializeQuiz } from '../quizzes/schema.js';
 import { serializeTopic, TopicSchema } from '../topics/schema.js';
 import type { PlayerCatalog, PlayerQuizContext } from './service.js';
@@ -31,7 +31,9 @@ export const PlayerQuizContextSchema = Type.Object({
   canPlay: Type.Boolean(),
 });
 
-export function serializePlayerCatalog(catalog: PlayerCatalog) {
+export function serializePlayerCatalog(
+  catalog: PlayerCatalog,
+): Static<typeof PlayerCatalogSchema> {
   return {
     counts: catalog.counts,
     topics: catalog.topics.map(({ topic, quizzes, readyCount }) => ({
@@ -42,7 +44,9 @@ export function serializePlayerCatalog(catalog: PlayerCatalog) {
   };
 }
 
-export function serializePlayerQuizContext(context: PlayerQuizContext) {
+export function serializePlayerQuizContext(
+  context: PlayerQuizContext,
+): Static<typeof PlayerQuizContextSchema> {
   return {
     quiz: serializeQuiz(context.quiz),
     topic: serializeTopic(context.topic),
