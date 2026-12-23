@@ -4,9 +4,11 @@ import type { TopicWithPopularity } from '../topics/discovery/repository.js';
 import {
   createPlayerCatalogService,
   createPlayerQuizContextService,
-  type PlayerCatalogRepository,
-  type PlayerQuizContextRepository,
 } from './service.js';
+import type {
+  PlayerCatalogRepository,
+  PlayerQuizContextRepository,
+} from './repository.js';
 
 /** Юнит-тесты читающей модели плеера (Этап 11). PostgreSQL не нужен (DI). */
 

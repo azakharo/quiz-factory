@@ -9,25 +9,14 @@
  * Сервисы зависят от абстрактных репозиториев и покрыты юнит-тестами без БД.
  */
 
-import type { Quiz } from '../../db/schema.js';
-import type { TopicWithPopularity } from '../topics/discovery/repository.js';
-
-export interface PlayerTopicWithQuizzes {
-  topic: TopicWithPopularity;
-  quizzes: Quiz[];
-}
-
-export interface QuizWithTopic {
-  quiz: Quiz;
-  topic: TopicWithPopularity;
-}
+import type {
+  PlayerCatalogRepository,
+  PlayerQuizContextRepository,
+  PlayerTopicWithQuizzes,
+  QuizWithTopic,
+} from './repository.js';
 
 /* ── Каталог ────────────────────────────────────────────────────────────── */
-
-export interface PlayerCatalogRepository {
-  /** Все темы с их опросниками; темы уже отсортированы по trend score. */
-  listTopicsWithQuizzes(): Promise<PlayerTopicWithQuizzes[]>;
-}
 
 export interface PlayerCatalogTopic extends PlayerTopicWithQuizzes {
   readyCount: number;
@@ -69,11 +58,6 @@ export function createPlayerCatalogService(repo: PlayerCatalogRepository): Playe
 }
 
 /* ── Контекст прохождения ───────────────────────────────────────────────── */
-
-export interface PlayerQuizContextRepository {
-  getQuizWithTopic(quizId: string): Promise<QuizWithTopic | null>;
-  countQuestions(quizId: string): Promise<number>;
-}
 
 export interface PlayerQuizContext extends QuizWithTopic {
   questionCount: number;

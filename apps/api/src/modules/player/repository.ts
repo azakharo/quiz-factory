@@ -10,12 +10,35 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { questions, quizzes, type Quiz } from '../../db/schema.js';
 import { getQuizById } from '../quizzes/repository.js';
-import { getTopicById, listTopics } from '../topics/discovery/repository.js';
-import type {
-  PlayerCatalogRepository,
-  PlayerQuizContextRepository,
-  PlayerTopicWithQuizzes,
-} from './service.js';
+import {
+  getTopicById,
+  listTopics,
+  type TopicWithPopularity,
+} from '../topics/discovery/repository.js';
+
+export interface PlayerTopicWithQuizzes {
+  topic: TopicWithPopularity;
+  quizzes: Quiz[];
+}
+
+export interface QuizWithTopic {
+  quiz: Quiz;
+  topic: TopicWithPopularity;
+}
+
+/* ── Каталог ────────────────────────────────────────────────────────────── */
+
+export interface PlayerCatalogRepository {
+  /** Все темы с их опросниками; темы уже отсортированы по trend score. */
+  listTopicsWithQuizzes(): Promise<PlayerTopicWithQuizzes[]>;
+}
+
+/* ── Контекст прохождения ───────────────────────────────────────────────── */
+
+export interface PlayerQuizContextRepository {
+  getQuizWithTopic(quizId: string): Promise<QuizWithTopic | null>;
+  countQuestions(quizId: string): Promise<number>;
+}
 
 export const drizzlePlayerCatalogRepository: PlayerCatalogRepository = {
   async listTopicsWithQuizzes(): Promise<PlayerTopicWithQuizzes[]> {
