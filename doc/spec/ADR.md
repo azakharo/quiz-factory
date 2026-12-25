@@ -43,7 +43,7 @@
   1. **Habr (habr.com)** — русскоязычный технологический ресурс, доступный из РФ без аутентификации. Заменяет Reddit, который требует OAuth2 (showstopper без регистрации приложения). Двухшаговая стратегия:
      - **RSS-фид** топ-публикаций за 24 часа: `GET https://habr.com/ru/rss/articles/top/daily/?fl=ru&limit=N` — заголовок, ссылка, дата, автор, категории (метрик нет).
      - **JSON API `kek/v2`** для метрик по id статьи (из guid): `GET https://habr.com/kek/v2/articles/{id}/?fl=ru` — `statistics.votesCountPlus` (≈upvotes), `commentsCount`, `timePublished` (ISO), `leadData.imageUrl`, `hubs[].title`. Эндпоинт недокументированный, но стабильный; при сбое enrichment'а статья сохраняется с fallback-метриками (0 upvotes, 0 comments, source из RSS `<category>`) — сбой одной статьи не валит весь discovery.
-  2. **Wikipedia REST API & Wikimedia Commons API** — поиск релевантной статьи по ключевой сущности из тренда, извлечение структурированных абзацев текста и лицензионных изображений/постеров.
+   Wikipedia/Wikimedia Commons удалены (2026): best-effort-фоллбэк к ним не срабатывал в реальном сценарии — текст и изображения всегда брались из статей Habr, а поиск по русскоязычным заголовкам в en.wikipedia почти никогда не находил статью.
 - **Формула популярности (Trend Score):**
   $$\text{Score} = \min\left(100, \text{round}\left(\frac{\text{Upvotes} \times 0.6 + \text{Comments} \times 1.5}{\max(1, \text{HoursSincePost})} \times k\right)\right)$$
   Формула не зависит от конкретного источника: `upvotes` ≈ `votesCountPlus` из `kek/v2`, `comments` — `commentsCount`. Все исходные метрики (`upvotes`, `comments`, `source`, `post_url`, `hours_ago`) сохраняются в БД и отдаются на фронтенд для объяснения популярности. Колонка `topics.source` (varchar 128) хранит хаб/категорию Хабра (первый `<category>` из RSS).
@@ -60,7 +60,7 @@
 
 - При нажатии «Создать 5 опросников» API создает 5 записей в таблице `quizzes` со статусом `generating` и ставит **5 независимых задач** в очередь BullMQ (`quiz-generation-queue`), по одной на каждый формат:
   1. `fact_quiz` (Механика: `single_choice`) — классическая викторина на знание фактов.
-  2. `visual_guess` (Механика: `media_guess`) — угадывание по изображению из Wikimedia.
+  2. `visual_guess` (Механика: `media_guess`) — угадывание по изображению из статьи Хабра.
   3. `true_false` (Механика: `single_choice`) — факт-чек «Правда или Миф».
   4. `deep_lore` (Механика: `single_choice`) — сложная викторина по деталям производства/сюжета.
   5. `archetype_test` (Механика: `personality_match`) — личностный тест «Кто ты из этой темы?».

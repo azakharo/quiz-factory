@@ -7,13 +7,11 @@ import {
   type DiscoveryDeps,
 } from './service.js';
 import type { HabrClient } from './habr-client.js';
-import type { WikipediaClient } from './wikipedia-client.js';
-import type { CommonsClient } from './commons-client.js';
 import type { HttpGet } from './http-transport.js';
 
 /**
  * Тест кэш-фоллбэка discovery-сервиса (ADR §3.1): при сетевом сбое
- * Habr/Wikipedia сервис не падает, а возвращает source='cache'.
+ * Habr сервис не падает, а возвращает source='cache'.
  *
  * Важно: проверяем именно путь, где ВНЕШНИЙ вызов падает ДО попытки
  * персиста в БД (поэтому тест не требует подключения к PostgreSQL).
@@ -25,23 +23,10 @@ const failingHabr: HabrClient = {
   },
 };
 
-const noopWiki: WikipediaClient = {
-  async fetchArticle() {
-    return null;
-  },
-};
-const noopCommons: CommonsClient = {
-  async searchImage() {
-    return null;
-  },
-};
-
 describe('createDiscoveryService.refresh — кэш-фоллбэк', () => {
   it('возвращает source=cache, когда Habr недоступен', async () => {
     const deps: DiscoveryDeps = {
       habr: failingHabr,
-      wikipedia: noopWiki,
-      commons: noopCommons,
     };
     const service = createDiscoveryService(deps);
     const result = await service.refresh({});
@@ -59,8 +44,6 @@ describe('createDiscoveryService.refresh — кэш-фоллбэк', () => {
     };
     const service = createDiscoveryService({
       habr: emptyHabr,
-      wikipedia: noopWiki,
-      commons: noopCommons,
     });
     const result = await service.refresh({});
 
@@ -90,8 +73,6 @@ describe('createDiscoveryService.refresh — кэш-фоллбэк', () => {
     };
     const service = createDiscoveryService({
       habr: habrWithFailingMetrics,
-      wikipedia: noopWiki,
-      commons: noopCommons,
       persist: async () => ({ created: 1, updated: 0 }), // no-op персист — тест не трогает БД
     });
     const result = await service.refresh({});
@@ -182,8 +163,6 @@ describe('collectDiscoveredTopics — дедуп изображений по с�
 
     const { topics } = await collectDiscoveredTopics(
       habr,
-      noopWiki,
-      noopCommons,
       5,
       'daily',
       imageHttp({ [lead]: [1, 2, 3], [body]: [1, 2, 3] }),
@@ -217,8 +196,6 @@ describe('collectDiscoveredTopics — дедуп изображений по с�
 
     const { topics } = await collectDiscoveredTopics(
       habr,
-      noopWiki,
-      noopCommons,
       5,
       'daily',
       imageHttp({ [lead]: [1, 2, 3], [body]: [4, 5, 6] }),
@@ -233,7 +210,7 @@ describe('collectDiscoveredTopics — сбор source_materials', () => {
   const longParagraph =
     'Хабр отдаёт полный HTML тела статьи, из которого discovery-слой собирает текстовую фактуру для вопросов.';
 
-  it('берёт текст и картинку из статьи Хабра, не дёргая Wikipedia/Commons', async () => {
+  it('берёт текст и картинку из статьи Хабра', async () => {
     const habr: HabrClient = {
       async fetchTopPosts() {
         return [
@@ -251,18 +228,8 @@ describe('collectDiscoveredTopics — сбор source_materials', () => {
         ];
       },
     };
-    const wikipedia: WikipediaClient = {
-      async fetchArticle() {
-        throw new Error('Wikipedia не должен вызываться при наличии текста Хабра');
-      },
-    };
-    const commons: CommonsClient = {
-      async searchImage() {
-        throw new Error('Commons не должен вызываться при наличии картинки Хабра');
-      },
-    };
 
-    const { topics } = await collectDiscoveredTopics(habr, wikipedia, commons, 5, 'daily');
+    const { topics } = await collectDiscoveredTopics(habr, 5, 'daily');
     const materials = topics[0]?.sourceMaterials ?? [];
 
     expect(materials).toHaveLength(2);
@@ -271,55 +238,5 @@ describe('collectDiscoveredTopics — сбор source_materials', () => {
       'https://habrastorage.org/lead.png',
     );
     expect(materials.every((m) => m.sourceUrl === 'https://habr.com/ru/articles/1/')).toBe(true);
-  });
-
-  it('фоллбэчит на Wikipedia/Commons, когда у статьи нет текста и картинки', async () => {
-    const habr: HabrClient = {
-      async fetchTopPosts() {
-        return [
-          {
-            id: '2',
-            title: 'Dune',
-            source: 'Кино',
-            upvotes: 1,
-            comments: 1,
-            postUrl: 'https://habr.com/ru/articles/2/',
-            createdUtc: Math.floor(Date.now() / 1000) - 3600,
-            thumbnailUrl: null,
-            textHtml: null,
-          },
-        ];
-      },
-    };
-    const wikipedia: WikipediaClient = {
-      async fetchArticle() {
-        return {
-          key: 'Dune',
-          title: 'Dune',
-          excerpt: '',
-          introExtract: 'Dune is a science fiction novel by Frank Herbert.',
-          thumbnailUrl: null,
-        };
-      },
-    };
-    const commons: CommonsClient = {
-      async searchImage() {
-        return {
-          title: 'File:Dune.jpg',
-          thumbUrl: 'https://commons.example.com/dune.jpg',
-          url: 'https://commons.example.com/dune-full.jpg',
-          license: 'CC BY-SA',
-          descriptionUrl: 'https://commons.example.com/wiki/File:Dune.jpg',
-        };
-      },
-    };
-
-    const { topics } = await collectDiscoveredTopics(habr, wikipedia, commons, 5, 'daily');
-    const materials = topics[0]?.sourceMaterials ?? [];
-
-    expect(materials.filter((m) => m.kind === 'text')).toHaveLength(1);
-    const image = materials.find((m) => m.kind === 'image');
-    expect(image?.imageUrl).toBe('https://commons.example.com/dune.jpg');
-    expect(image?.license).toBe('CC BY-SA');
   });
 });

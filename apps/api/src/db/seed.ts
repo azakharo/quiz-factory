@@ -3,8 +3,6 @@ import { env } from '../config/env.js';
 import { db, pgClient as sql } from '../db/client.js';
 import { sourceMaterials, topics } from './schema.js';
 import { createHabrClient } from '../modules/topics/discovery/habr-client.js';
-import { createWikipediaClient } from '../modules/topics/discovery/wikipedia-client.js';
-import { createCommonsClient } from '../modules/topics/discovery/commons-client.js';
 import { globalFetch } from '../modules/topics/discovery/http-transport.js';
 import { calcTrendScore } from '../modules/topics/discovery/trend-score.js';
 import {
@@ -153,20 +151,12 @@ const UA = env.discoveryUserAgent;
 
 /**
  * Живой fetch тем с Хабра (RSS top/daily + kek/v2 метрики) + сбор фактуры
- * (тело статьи Хабра, Wikipedia/Commons — best-effort).
+ * из тела статьи Хабра.
  * При сетевом сбое возвращает пустой массив; main() тогда использует SEED_TOPICS.
  */
 async function fetchLiveTopics(limit: number): Promise<DiscoveredTopic[]> {
   const habr = createHabrClient(globalFetch, UA);
-  const wikipedia = createWikipediaClient(globalFetch, UA);
-  const commons = createCommonsClient(globalFetch, UA);
-  const { topics: discovered } = await collectDiscoveredTopics(
-    habr,
-    wikipedia,
-    commons,
-    limit,
-    'daily',
-  );
+  const { topics: discovered } = await collectDiscoveredTopics(habr, limit, 'daily');
   return discovered;
 }
 

@@ -1,19 +1,18 @@
 /**
  * Discovery-сервис (ADR §3.1).
  *
- * Оркестрирует Habr + Wikipedia + Wikimedia Commons:
+ * Оркестрирует Habr (единственный источник, ADR §3.1):
  *   1. Получает топ-публикации Хабра за 24ч (RSS `articles/top/daily` +
  *      обогащение метриками через недокументированный, но стабильный
  *      `kek/v2/articles/{id}`).
  *   2. Считает Trend Score по формуле ADR §3.1
  *      ((votesPlus*0.6 + comments*1.5) / max(1, hoursAgo)).
- *   3. Для каждой публикации: ищет Wikipedia-статью по ключевой сущности
- *      (по заголовку публикации), извлекает введённый абзац; ищет
- *      изображение/постер на Wikimedia Commons.
+ *   3. Для каждой публикации собирает source_materials из тела статьи:
+ *      абзацы текста + иллюстрации.
  *   4. Атомарно персистит тему + её source_materials в PostgreSQL.
  *
  * Гибридность / кэш-фоллбэк (ADR §3.1):
- *   При сетевом сбое Habr/Wikipedia сервис НЕ падает, а возвращает ранее
+ *   При сетевом сбое Habr сервис НЕ падает, а возвращает ранее
  *   сохранённые темы из БД. Источник (живой vs кэш) указывается в результате.
  *
  * Замена Reddit → Habr (2026): Reddit требует OAuth2, недоступно без
@@ -32,11 +31,9 @@ import {
   type HabrClient,
   type HabrMetrics,
 } from './habr-client.js';
-import { createWikipediaClient, type WikipediaClient } from './wikipedia-client.js';
-import { createCommonsClient, type CommonsClient } from './commons-client.js';
 import { globalFetch, type HttpGet } from './http-transport.js';
 
-/** User-Agent для запросов к Habr/Wikipedia (требуется ими, без него 403/429). */
+/** User-Agent для запросов к Habr (требуется им, без него 403/429). */
 export const DISCOVERY_USER_AGENT = env.discoveryUserAgent;
 
 /** Сырая тема, собранная discovery-слоем (до персиста). */
@@ -76,8 +73,6 @@ export interface DiscoveryService {
 
 export interface DiscoveryDeps {
   habr?: HabrClient;
-  wikipedia?: WikipediaClient;
-  commons?: CommonsClient;
   /** Транспорт; по умолчанию — globalFetch. В тестах подменяется моком. */
   httpGet?: HttpGet;
   /**
@@ -92,8 +87,6 @@ export interface DiscoveryDeps {
 export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryService {
   const httpGet = deps.httpGet ?? globalFetch;
   const habr = deps.habr ?? createHabrClient(httpGet, DISCOVERY_USER_AGENT);
-  const wikipedia = deps.wikipedia ?? createWikipediaClient(httpGet, DISCOVERY_USER_AGENT);
-  const commons = deps.commons ?? createCommonsClient(httpGet, DISCOVERY_USER_AGENT);
   // persist по умолчанию = реальная запись в БД; в тестах подменяется.
   const persist = deps.persist ?? persistTopics;
 
@@ -102,8 +95,6 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
       try {
         const { topics: discovered, errors } = await collectDiscoveredTopics(
           habr,
-          wikipedia,
-          commons,
           limit,
           window,
           httpGet,
@@ -144,8 +135,6 @@ export function createDiscoveryService(deps: DiscoveryDeps = {}): DiscoveryServi
 
 export async function collectDiscoveredTopics(
   habr: HabrClient,
-  wikipedia: WikipediaClient,
-  commons: CommonsClient,
   limit: number,
   window: 'daily' | 'weekly' | 'monthly',
   /** Если передан — изображения дополнительно дедуплицируются по содержимому. */
@@ -191,58 +180,7 @@ export async function collectDiscoveredTopics(
         });
       }
 
-      // Wikipedia/Commons — вторичные, best-effort. Не дёргаем Wikipedia, если
-      // текст уже есть из Хабра, и не дёргаем Commons, если картинка уже есть.
-      let wikiArticle: Awaited<ReturnType<WikipediaClient['fetchArticle']>> = null;
-      if (paragraphs.length === 0) {
-        try {
-          wikiArticle = await wikipedia.fetchArticle(post.title);
-        } catch {
-          wikiArticle = null;
-        }
-        if (wikiArticle?.introExtract) {
-          sourceMaterials.push({
-            kind: 'text',
-            content: wikiArticle.introExtract.split('\n')[0] ?? wikiArticle.introExtract,
-            sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
-          });
-        }
-      }
-
-      let commonsImage: Awaited<ReturnType<CommonsClient['searchImage']>> = null;
-      if (!post.thumbnailUrl) {
-        try {
-          commonsImage = await commons.searchImage(post.title);
-        } catch {
-          commonsImage = null;
-        }
-        if (commonsImage) {
-          sourceMaterials.push({
-            kind: 'image',
-            content: commonsImage.title
-              ? `Изображение: ${commonsImage.title}`
-              : 'Изображение из Wikimedia Commons',
-            sourceUrl:
-              commonsImage.descriptionUrl ??
-              `https://commons.wikimedia.org/wiki/${commonsImage.title}`,
-            imageUrl: commonsImage.thumbUrl,
-            license: commonsImage.license,
-          });
-        }
-      }
-
-      if (!post.thumbnailUrl && wikiArticle?.thumbnailUrl) {
-        sourceMaterials.push({
-          kind: 'image',
-          content: `Изображение статьи «${wikiArticle.title}» (Wikipedia).`,
-          sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiArticle.key)}`,
-          imageUrl: wikiArticle.thumbnailUrl,
-          license: 'Wikipedia thumbnail',
-        });
-      }
-
-      const imageUrl =
-        post.thumbnailUrl ?? commonsImage?.thumbUrl ?? wikiArticle?.thumbnailUrl ?? null;
+      const imageUrl = post.thumbnailUrl ?? null;
 
       return {
         title: post.title,

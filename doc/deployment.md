@@ -22,7 +22,7 @@
 - VPS с Linux (проверено на Ubuntu 22.04/24.04), 2 vCPU / 2–4 GB RAM / 20 GB SSD.
 - Docker Engine 24+ с плагином Compose v2 (`docker compose version`).
 - Открытые порты: `80`/`443` (при использовании reverse proxy) и `WEB_PORT` (по умолчанию `8080`).
-- Исходящий HTTPS к LLM-провайдеру (OpenRouter / RouterAI) и к источникам discovery (habr.com, wikipedia.org, commons.wikimedia.org).
+- Исходящий HTTPS к LLM-провайдеру (OpenRouter / RouterAI) и к источникам discovery (habr.com).
 
 Установка Docker (Ubuntu):
 
